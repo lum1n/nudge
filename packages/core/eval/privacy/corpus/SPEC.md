@@ -14,8 +14,23 @@ type Item = {
   hide: [value: string, kind: Kind, tier: 1 | 2][];
   keep: string[];
 };
-type Kind = "NAME" | "ADDRESS" | "PLACE" | "ORG" | "EMAIL" | "PHONE" | "NATIONALID" | "ACCOUNT"
-  | "IBAN" | "CARD" | "BIRTHDATE" | "PLATE" | "VIN" | "IP" | "DOMAIN" | "USERNAME";
+type Kind =
+  | "NAME"
+  | "ADDRESS"
+  | "PLACE"
+  | "ORG"
+  | "EMAIL"
+  | "PHONE"
+  | "NATIONALID"
+  | "ACCOUNT"
+  | "IBAN"
+  | "CARD"
+  | "BIRTHDATE"
+  | "PLATE"
+  | "VIN"
+  | "IP"
+  | "DOMAIN"
+  | "USERNAME";
 ```
 
 ## Sources

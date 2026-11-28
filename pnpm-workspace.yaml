@@ -17,6 +17,6 @@ minimumReleaseAgeExclude:
   - "@earendil-works/pi-mcp@1.2.0"
   - "@earendil-works/pi-telemetry@1.2.0"
   - "@hono/node-server@2.1.5"
-  - '@cloudflare/vitest-plugin@1.4.6'
+  - "@cloudflare/vitest-plugin@1.4.6"
   - miniflare@5.20261019.1-beta
   - wrangler@4.151.3

@@ -41,12 +41,12 @@ A player's first name and family name are also protected on their own, so "/home
 
 **Measured, not guessed.** `packages/core/eval/privacy` runs 256 messages, memory sections and tool results (220 written for it, held out from the model choice, and the first 36) the way a request runs, and counts tier 1 values (full names, contact details, addresses, ID and account numbers, birth dates, plates, private hosts) left readable, tier 2 values (given names, small places, kindergartens, schools, clubs, employers) left readable, and values the model provider needed that were hidden. On 2026-10-21:
 
-| | tier 1 readable | tier 2 hidden | needed but hidden | per line |
-|---|---|---|---|---|
-| rules alone | 39 of 322 | 62% | 17 of 599 | – |
-| rules and model before this (one threshold of 0.5) | 15 of 325 | 87% | 240 of 643 | 34 ms |
-| with the Wikidata list | 1 of 322 | 89% | 91 of 599 | 19 ms |
-| and the list kept by hand (2026-10-25) | 1 of 322 | 89% | 58 of 599 | 19 ms |
+|                                                    | tier 1 readable | tier 2 hidden | needed but hidden | per line |
+| -------------------------------------------------- | --------------- | ------------- | ----------------- | -------- |
+| rules alone                                        | 39 of 322       | 62%           | 17 of 599         | –        |
+| rules and model before this (one threshold of 0.5) | 15 of 325       | 87%           | 240 of 643        | 34 ms    |
+| with the Wikidata list                             | 1 of 322        | 89%           | 91 of 599         | 19 ms    |
+| and the list kept by hand (2026-10-25)             | 1 of 322        | 89%           | 58 of 599         | 19 ms    |
 
 The tier 1 value still readable is a birth date the text only implies ("fyller 70 … Tror det var 12.12.1956"). Norwegian places other than the big cities are hidden on purpose, so 25 of the 44 the test set wanted readable are hidden. The label set and the length of what the model reads at once barely change the result; the model's 8-bit weights make a call 2.3 times slower than full precision for a third of the memory.
 
