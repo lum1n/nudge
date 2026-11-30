@@ -46,7 +46,11 @@ type RunPayload = { command: string; cwd?: string };
 export function ruleFor(command: string): { rule?: { key: string; label: string } } {
   const trimmed = command.trim();
   if (/[;&|<>`$\n\\(){}]/.test(trimmed)) return {};
-  const program = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*([\w./+-]+)/.exec(trimmed)?.[1];
+  // Words split as bash splits them, on spaces and tabs only, with no quotes in a setting's value
+  // and the program a whole word: else `A='x git' rm x` or `git'-shell'` would be keyed `git`.
+  const program = /^(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t'"]*[ \t]+)*([\w./+-]+)(?=[ \t]|$)/.exec(
+    trimmed,
+  )?.[1];
   // By its name, so `/bin/sh -c …` or `/usr/bin/sudo …` offers none either.
   if (
     program === undefined ||

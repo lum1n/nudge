@@ -62,6 +62,23 @@ describe("always approving terminal commands, at the edges", () => {
       expect(ruleFor(command), JSON.stringify(command)).toEqual({});
   });
 
+  it("offers nothing when bash would run another program than the first word", () => {
+    for (const command of [
+      "A='x git' rm -rf ~",
+      "A=' git ' rm -rf ~",
+      'A="x git" rm -rf ~',
+      "git'-shell' x",
+      'git"k"',
+      "ls* -la",
+      "ls\u00a0-la",
+    ])
+      expect(ruleFor(command), JSON.stringify(command)).toEqual({});
+    // A no-break space is no word break to bash: that runs rm, so the key is rm.
+    expect(ruleFor("A=x\u00a0git rm -rf ~").rule?.key).toBe("rm");
+    expect(ruleFor("git\tstatus").rule?.key).toBe("git");
+    expect(ruleFor("git commit -m 'a b'").rule?.key).toBe("git");
+  });
+
   it("does not take a wrapper's name inside a longer program name", () => {
     expect(ruleFor("envsubst --help").rule?.key).toBe("envsubst");
     expect(ruleFor("bashate file.sh").rule?.key).toBe("bashate");
