@@ -9,6 +9,7 @@ import {
   LOBBY,
   type Nudge,
   openAssistant,
+  requestApproval,
 } from "@nudge/core";
 import { createModels, fauxAssistantMessage, fauxProvider } from "@nudge/core/testing";
 import { Hubs, type RunningServer, serveNudge } from "@nudge/server";
@@ -187,6 +188,67 @@ describe("nudge chat --url", () => {
       "Ann likes tea",
     ]);
     await type("/nudges cancel nope", "  ! No nudge nope here");
+    stdin.write("/quit\n");
+    await done;
+  });
+
+  it("offers /always for an approval with a rule, and leaves the rule when used", async () => {
+    const done = chat({ config, url: server.url, token });
+    await opened();
+    const ask = async (summary: string, rule?: { key: string; label: string }) => {
+      const asked = await nudge.harness.commit(
+        (tx) =>
+          requestApproval(
+            tx,
+            LOBBY,
+            {
+              extension: "test",
+              kind: "pay",
+              summary,
+              payload: { summary },
+              ...(rule === undefined ? {} : { rule }),
+            },
+            Date.now(),
+          ),
+        context,
+      );
+      // Outside a turn, say it changed.
+      nudge.changes.emit({ kind: "approvals", roomId: LOBBY });
+      return asked;
+    };
+
+    const from = out.length;
+    const plainOne = await ask("Pay 10 kr");
+    await vi.waitFor(() => expect(plain(out.slice(from))).toContain("Pay 10 kr"), {
+      timeout: 5000,
+    });
+    expect(plain(out.slice(from))).toContain(
+      `Pay 10 kr — /approve ${plainOne.id} or /deny ${plainOne.id}`,
+    );
+    const ruled = await ask("Pay 20 kr", { key: "kiosk", label: "payments at the kiosk" });
+    await vi.waitFor(
+      () =>
+        expect(plain(out.slice(from))).toContain(
+          `Pay 20 kr — /approve ${ruled.id}, /always ${ruled.id} to always approve payments at the kiosk here, or /deny ${ruled.id}`,
+        ),
+      { timeout: 5000 },
+    );
+
+    await type(
+      `/always ${plainOne.id}`,
+      `  ${plainOne.id} can't be always approved; /approve ${plainOne.id} approves it this once.`,
+    );
+    expect((await nudge.approvals.get(LOBBY, plainOne.id, context))?.status).toBe("pending");
+    await type("/always", "  Usage: /approve <id> | /always <id> | /deny <id>");
+
+    await type(`/always ${ruled.id}`, new RegExp(`  ${ruled.id} \\w+ by Ann  Pay 20 kr`));
+    expect(await nudge.approvals.rules(LOBBY, context)).toMatchObject([
+      { key: "test/pay/kiosk", label: "payments at the kiosk", by: { displayName: "Ann" } },
+    ]);
+
+    // A plain /approve leaves no rule behind.
+    await type(`/approve ${plainOne.id}`, new RegExp(`  ${plainOne.id} \\w+ by Ann  Pay 10 kr`));
+    expect(await nudge.approvals.rules(LOBBY, context)).toHaveLength(1);
     stdin.write("/quit\n");
     await done;
   });
