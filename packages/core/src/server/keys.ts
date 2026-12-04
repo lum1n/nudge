@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import type { Credential, CredentialInfo, CredentialStore } from "@earendil-works/pi-ai";
 import { findEnvKeys } from "@earendil-works/pi-ai/compat";
@@ -110,12 +111,15 @@ export class ServerKeys {
 
 /**
  * Sends one tiny request to `provider` with `key`, through its cheapest model, and throws with the
- * provider's answer when that fails: a wrong key is refused before it is kept.
+ * provider's answer when that fails: a wrong key is refused before it is kept. `among` narrows the
+ * models to ones known to answer, since a catalog's cheapest may be a preview that is gone, or one
+ * the account has to opt in to.
  */
 export async function testProviderKey(
   provider: string,
   key: string,
   providers: readonly LocalProviderConfig[] = [],
+  among: readonly string[] = [],
 ): Promise<void> {
   const only: CredentialStore = {
     read: async (id) => (id === provider ? { type: "api_key", key } : undefined),
@@ -124,14 +128,17 @@ export async function testProviderKey(
     delete: async () => {},
   };
   const models = buildModels(providers, only);
-  const cheapest = [...models.getModels(provider)].sort(
+  const all = models.getModels(provider);
+  const known = all.filter((model) => among.includes(model.id));
+  const cheapest = [...(known.length > 0 ? known : all)].sort(
     (a, b) => a.cost.input + a.cost.output - (b.cost.input + b.cost.output),
   )[0];
   if (cheapest === undefined) throw new Error(`No models from "${provider}"`);
   const answer = await models.completeSimple(
     cheapest,
     { messages: [{ role: "user", content: "Reply with the word pong.", timestamp: Date.now() }] },
-    { maxTokens: 16 },
+    // Some providers, such as OpenCode Go, refuse a request without a session.
+    { maxTokens: 16, sessionId: randomUUID() },
   );
   if (answer.stopReason === "error" || answer.stopReason === "aborted")
     throw new Error(readableError(answer.errorMessage) ?? `${provider} refused the key`);

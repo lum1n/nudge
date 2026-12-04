@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildModels, readableError, ServerKeys } from "../src/index.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildModels, readableError, ServerKeys, testProviderKey } from "../src/index.ts";
 
 describe("ServerKeys", () => {
   let dir: string;
@@ -64,6 +64,25 @@ describe("ServerKeys", () => {
     expect(model).toBeDefined();
     const auth = await models.getAuth(model!);
     expect(auth?.auth.apiKey).toBe("sk-openai-test");
+  });
+});
+
+describe("testProviderKey", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives OpenCode Go a session, and tries one of the models asked for", async () => {
+    const requests: Request[] = [];
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      requests.push(new Request(input, init));
+      return Response.json({ error: { message: "bad key" } }, { status: 401 });
+    });
+    await expect(
+      testProviderKey("opencode-go", "sk-go", [], ["kimi-k3", "gone-model"]),
+    ).rejects.toThrow("bad key");
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests[0]!.headers.get("x-opencode-session")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requests[0]!.headers.get("authorization")).toBe("Bearer sk-go");
+    expect(await requests[0]!.json()).toMatchObject({ model: "kimi-k3" });
   });
 });
 
