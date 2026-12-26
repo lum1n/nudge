@@ -315,7 +315,7 @@ describe("documents", () => {
     // Not sent yet: Ann's alone, so a turn for Bo doesn't get it.
     expect(await send(bo, "file a1")).toBe("No attachment a1 here.");
     expect(await send(ann, "file a1 please", ["a1"])).toMatch(
-      /^Saved a1 among the documents: d1 {2}warranty\.txt \(30 characters\) — added .* by Ann\.$/,
+      /^Saved a1 among the documents: d1 {2}warranty\.txt \(30 characters\) — added .* by ⟦NAME\d+⟧\.$/,
     );
     expect(await say("Where's the dishwasher warranty?")).toContain("d1  warranty.txt");
 

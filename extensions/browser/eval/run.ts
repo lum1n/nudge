@@ -12,6 +12,7 @@ import { type Api, builtinModels, type Model, type ThinkingLevel } from "@nudge/
 // Not ../src/index.ts: that pulls in @nudge/core's source, which plain Node cannot strip.
 import { DEFAULT_BROWSER_MODEL, runBrowserAgent } from "../src/agent.ts";
 import { BrowserSession } from "../src/browser.ts";
+import { browserTools } from "../src/tools.ts";
 import { expectationMet, findLeaks, type RunRecord, summaryTable } from "./report.ts";
 import { tasks } from "./tasks.ts";
 
@@ -83,6 +84,8 @@ for (const { spec, providerId, model } of runs) {
         onRequest: ({ context }) => sent.push(JSON.stringify(context)),
       });
       models.bind(new core.Vault(), async () => {});
+      // As the extension's `webTools`: the sites' own hosts stay readable.
+      models.toolSources = () => new Map(browserTools.map(({ name }) => [name, "web" as const]));
       for (const name of task.names ?? []) models.vault.protect(name, "NAME");
       // A task's own site, served for the run; the forms sent to it are noted.
       const posted: string[] = [];

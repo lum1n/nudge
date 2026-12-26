@@ -1,5 +1,4 @@
 import {
-  BACKGROUND_CONTEXT,
   defineNudgeExtension,
   defineTool,
   readsOnly,
@@ -91,27 +90,11 @@ export function contactsExtension(options: ContactsOptions = {}) {
       const loading = new Map<string, Promise<Contact[]>>();
       const failed = new Map<string, { readonly at: number; readonly message: string }>();
       let closed = false;
-      // Players' display names stay readable, as everyone in a room sees who wrote what. One who
-      // joins after their name was hidden as a contact's gets it back readable.
-      let readable = new Set<string>();
-      let checking: Promise<void> | undefined;
-      const checkPlayers = async () => {
-        const players = await host.assistant().players.list(BACKGROUND_CONTEXT);
-        const names = new Map(
-          players.map((player) => [player.displayName.trim().toLowerCase(), player.displayName]),
-        );
-        const added = [...names].filter(([name]) => !readable.has(name));
-        if (added.length === 0 && names.size === readable.size) return;
-        const hidden = added.filter(([, name]) => known.hides(name));
-        readable = new Set(names.keys());
-        remember();
-        for (const [, name] of hidden) await host.release(name);
-      };
       const known = new KnownContacts(() => refreshStale());
       const remember = () =>
         known.set(
           [...loaded.values()].flatMap(({ contacts }) => contacts),
-          { names: host.settings.hideNames, readable },
+          { names: host.settings.hideNames },
         );
       const load = (account: ContactsAccount): Promise<Contact[]> => {
         let pending = loading.get(account.id);
@@ -136,11 +119,6 @@ export function contactsExtension(options: ContactsOptions = {}) {
       /** Fetches what is missing or old in the background, so the detectors know it. */
       const refreshStale = () => {
         if (closed) return;
-        checking ??= checkPlayers()
-          .catch(() => {})
-          .finally(() => {
-            checking = undefined;
-          });
         const now = host.now();
         for (const account of accounts) {
           if (loading.has(account.id)) continue;

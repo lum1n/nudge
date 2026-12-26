@@ -95,6 +95,7 @@ export const FIRST_NAMES: readonly string[] = [
   "Linda",
   "Line",
   "Linn",
+  "Linnea",
   "Lise",
   "Liv",
   "Lotte",
@@ -137,6 +138,7 @@ export const FIRST_NAMES: readonly string[] = [
   "Siri",
   "Siv",
   "Sofie",
+  "Sofia",
   "Solveig",
   "Sonja",
   "Stine",
@@ -343,6 +345,24 @@ export const FIRST_NAMES: readonly string[] = [
   "Steven",
   "Susan",
   "William",
+  // Common names the given-name list leaves out, being too rare in Norway or a word somewhere.
+  "Anjali",
+  "Hassan",
+  "Iris",
+  "Linh",
+  "Mason",
+  "Nguyen",
+  "Omar",
+  "Priya",
+  "Rajesh",
+  "Sanjay",
+  "Sondre",
+  "Vilja",
+  "Falk",
+  "Hope",
+  "Roar",
+  "Rose",
+  "Storm",
 ];
 
 /** Family names common in Norway. */
@@ -476,6 +496,16 @@ export const AMBIGUOUS: ReadonlySet<string> = new Set([
   "Siv",
   "Unni",
   "Mona",
+  "Dina",
+  "Mina",
+  "Else",
+  "Falk",
+  "Hope",
+  "Iris",
+  "Mason",
+  "Roar",
+  "Rose",
+  "Storm",
 ]);
 
 /** Words after which a capitalized word is a person: greetings, sign-offs, titles. */

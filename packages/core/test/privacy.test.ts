@@ -63,13 +63,52 @@ describe("Vault", () => {
       expect(vault.rehydrate(redacted)).toBe(text);
       expect(vault.rehydrateFor(undefined, redacted)).toBe(text);
     }
-    expect(vault.redact("Vegard VEGARD vegard", [])).toBe("⟦NAME1⟧ ⟦NAME3⟧ ⟦NAME2⟧");
+    expect(vault.redact("Vegard VEGARD vegard", [])).toBe("⟦NAME1⟧ ⟦NAME2⟧ ⟦USERNAME1⟧");
     // Saved and opened again, the spellings keep their placeholders.
     const reopened = new Vault(vault.entries);
-    expect(reopened.rehydrate("⟦NAME1⟧ ⟦NAME3⟧ ⟦NAME2⟧")).toBe("Vegard VEGARD vegard");
-    expect(reopened.redact("vegard", [])).toBe("⟦NAME2⟧");
+    expect(reopened.rehydrate("⟦NAME1⟧ ⟦NAME2⟧ ⟦USERNAME1⟧")).toBe("Vegard VEGARD vegard");
+    expect(reopened.redact("vegard", [])).toBe("⟦USERNAME1⟧");
     expect(reopened.protect("Vegard", "NAME")).toBe("⟦NAME1⟧");
-    expect(reopened.protect("vegard", "NAME")).toBe("⟦NAME2⟧");
+    expect(reopened.protect("vegard", "NAME")).toBe("⟦USERNAME1⟧");
+  });
+
+  it("hides a value that is everyday text elsewhere only where it is found", () => {
+    const vault = new Vault();
+    const text = "Kari er født 3. mai 1958. Huset er fra 1958. cd /home/dev, then run dev";
+    const redacted = vault.redact(text, builtinDetectors);
+    expect(redacted).toBe(
+      "⟦NAME1⟧ er født 3. mai ⟦BIRTHYEAR1⟧. Huset er fra 1958. cd /home/⟦USERNAME1⟧, then run dev",
+    );
+    expect(vault.redact(redacted, builtinDetectors)).toBe(redacted);
+    expect(vault.rehydrate(redacted)).toBe(text);
+    // Saved and opened again it is the same, and so once forgotten.
+    const reopened = new Vault(vault.entries);
+    expect(reopened.redact(text, builtinDetectors)).toBe(redacted);
+    reopened.forget("⟦BIRTHYEAR1⟧");
+    expect(reopened.redact("født 3. mai 1958, hus fra 1958", builtinDetectors)).toBe(
+      "født 3. mai ⟦BIRTHYEAR1⟧, hus fra 1958",
+    );
+    // Hidden on purpose, it is hidden everywhere.
+    vault.protect("dev", "PRIVATE", "p1");
+    expect(vault.redact("run dev", [])).toBe("run ⟦USERNAME1⟧");
+  });
+
+  it("hides everywhere what someone's private message revealed", () => {
+    const vault = new Vault();
+    vault.redact("født 3. mai 1958", builtinDetectors, "p1");
+    expect(vault.showTo("p2", "fra 1958")).toBe("fra ⟦BIRTHYEAR1⟧");
+  });
+
+  it("leaves no spelling of a forgotten value stored, one kept under two kinds included", () => {
+    // As stored before user names had a kind of their own.
+    const vault = new Vault([
+      { value: "Vegard", kind: "NAME", placeholder: "⟦NAME1⟧" },
+      { value: "vegard", kind: "NAME", placeholder: "⟦NAME2⟧", spellingOf: "⟦NAME1⟧" },
+    ]);
+    expect(vault.redact("/home/vegard", builtinDetectors)).toBe("/home/⟦USERNAME1⟧");
+    expect(vault.rehydrate("⟦NAME2⟧")).toBe("vegard");
+    vault.forget("⟦NAME1⟧");
+    expect(JSON.stringify(vault.entries)).not.toMatch(/vegard/i);
   });
 
   it("gives a spelling its value's owner, and forgets the spellings with it", () => {
@@ -347,11 +386,11 @@ describe("redaction in a running assistant", () => {
       },
       (request) => {
         record(request);
-        return fauxAssistantMessage("Vegard, I found ⟦NAME1⟧ at ⟦PHONE1⟧. Your IBAN is ⟦IBAN1⟧.");
+        return fauxAssistantMessage("I found ⟦NAME1⟧ at ⟦PHONE1⟧. Your IBAN is ⟦IBAN1⟧.");
       },
       (request) => {
         record(request);
-        return fauxAssistantMessage("Summary: Vegard asked about ⟦NAME1⟧ (⟦EMAIL1⟧).");
+        return fauxAssistantMessage("Summary: they asked about ⟦NAME1⟧ (⟦EMAIL1⟧).");
       },
     ]);
     const withTool = await createNudge(
@@ -373,10 +412,10 @@ describe("redaction in a running assistant", () => {
     const answer = await lobby.commit((tx) => tx.entry(AssistantEntry, settled.answer), context);
     const answerText = JSON.stringify(answer?.model);
     // Stored as the model wrote it; people get the values back where they see it.
-    expect(answerText).toContain("Vegard, I found ⟦NAME1⟧ at ⟦PHONE1⟧. Your IBAN is ⟦IBAN1⟧.");
-    expect(
-      withTool.showTo("p1", "Vegard, I found ⟦NAME1⟧ at ⟦PHONE1⟧. Your IBAN is ⟦IBAN1⟧."),
-    ).toBe(`Vegard, I found Kari at ${PHONE}. Your IBAN is ${IBAN}.`);
+    expect(answerText).toContain("I found ⟦NAME1⟧ at ⟦PHONE1⟧. Your IBAN is ⟦IBAN1⟧.");
+    expect(withTool.showTo("p1", "I found ⟦NAME1⟧ at ⟦PHONE1⟧. Your IBAN is ⟦IBAN1⟧.")).toBe(
+      `I found Kari at ${PHONE}. Your IBAN is ${IBAN}.`,
+    );
     // The tool acted on the value, and what it returned was stored without it.
     expect(seenByTool).toEqual([EMAIL]);
     const stored = JSON.stringify((await lobby.entries({}, 100, undefined, context)).items);
@@ -393,8 +432,8 @@ describe("redaction in a running assistant", () => {
       for (const secret of SECRETS) expect(request).not.toContain(secret);
     }
     expect(sent[1]).toContain("⟦PHONE1⟧");
-    // A player's name isn't critical (ADR 15).
-    expect(sent[0]).toContain("Vegard");
+    // Nor who wrote it (ADR 32).
+    for (const request of sent) expect(request).not.toMatch(/Vegard|Kari/);
   });
 
   it("gives a tool a name in its arguments as it was written", async () => {
@@ -412,7 +451,7 @@ describe("redaction in a running assistant", () => {
     faux.setResponses([
       (request) => {
         record(request);
-        const path = /\/home\/⟦NAME\d+⟧\/docs/.exec(JSON.stringify(request))?.[0] ?? "";
+        const path = /\/home\/⟦USERNAME\d+⟧\/docs/.exec(JSON.stringify(request))?.[0] ?? "";
         return fauxAssistantMessage([fauxToolCall("list_files", { path })], {
           stopReason: "toolUse",
         });
@@ -432,11 +471,11 @@ describe("redaction in a running assistant", () => {
       await nudge.submit(LOBBY, { text: "What is in /home/kari/docs, Kari?", author }, context)
     ).wait(context);
     expect(settled.status).toBe("done");
-    // The model saw one placeholder for "kari" and "Kari"; after "/home/" it was "kari".
+    // The user name has a placeholder of its own, so a path with it is never "/home/Kari".
     expect(seenByTool).toEqual(["/home/kari/docs"]);
     for (const request of sent) expect(request).not.toMatch(/kari/i);
-    expect(sent[0]).toContain("What is in /home/⟦NAME1⟧/docs, ⟦NAME1⟧?");
-    expect(sent[1]).toContain("/home/⟦NAME1⟧/docs: notes.txt");
+    expect(sent[0]).toContain("What is in /home/⟦USERNAME1⟧/docs, ⟦NAME1⟧?");
+    expect(sent[1]).toContain("/home/⟦USERNAME1⟧/docs: notes.txt");
     await nudge.close(context);
   });
 
@@ -665,7 +704,7 @@ describe("redaction in a running assistant", () => {
     expect(rows).not.toContain(EMAIL);
     expect(rows).toContain("⟦EMAIL1⟧");
     const reopened = await createNudge(options, context);
-    expect((await reopened.memory.list(LOBBY, context))[0]!.text).toBe("Vegard is at ⟦PHONE1⟧");
+    expect((await reopened.memory.list(LOBBY, context))[0]!.text).toBe("⟦NAME1⟧ is at ⟦PHONE1⟧");
     expect(reopened.showTo("p1", "Vegard is at ⟦PHONE1⟧")).toBe(`Vegard is at ${PHONE}`);
     // Forgetting a value now takes it out of every copy.
     await reopened.forgetValue("⟦EMAIL1⟧");
@@ -713,7 +752,7 @@ describe("redaction in a running assistant", () => {
     expect(rows).not.toContain('"thinkingSignature":"sig"');
   });
 
-  it("makes names, places and hosts readable once, in requests from stored history too", async () => {
+  it("makes places readable once, in requests from stored history too", async () => {
     const { faux, options, sent, record } = setup();
     faux.setResponses([
       fauxAssistantMessage("Noted."),
@@ -822,7 +861,7 @@ describe("matching what the vault knows", () => {
     expect(vault.rehydrate(redacted)).toBe(text);
   });
 
-  it("leaves players' names readable", async () => {
+  it("hides players' names, whole and in parts, and not everyday words", async () => {
     const nudge = await createNudge(
       {
         database: ":memory:",
@@ -833,7 +872,13 @@ describe("matching what the vault knows", () => {
     );
     await nudge.players.invite("Vegard Svendsen", context);
     expect(nudge.redact("Vegard sa at Svendsens bil står i /home/vegard.")).toBe(
-      "Vegard sa at Svendsens bil står i /home/vegard.",
+      "⟦NAME2⟧ sa at ⟦NAME3⟧s bil står i /home/⟦USERNAME1⟧.",
+    );
+    // "Bo" is a name only as written, and an agent's name is no person's.
+    await nudge.players.invite("Bo", context);
+    await nudge.players.invite("Planner (agent)", context);
+    expect(nudge.redact("Bo vil bo her. The agent is a Planner.")).toBe(
+      "⟦NAME4⟧ vil bo her. The agent is a Planner.",
     );
     await nudge.close(context);
   });

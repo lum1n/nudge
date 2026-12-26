@@ -57,4 +57,4 @@ What this still doesn't do:
 - Rules and the model hide some public names, such as hosts below the top list, places that are also landmarks ("Holmenkollen") and brands on neither list. `privacy.allow` keeps them readable, and **Model view** shows what was hidden.
 - Tool declarations aren't read.
 
-Superseded in part by ADR 15: only what does harm on its own is hidden by default, and the local model and the quasi-identifier rules are opt-in.
+Superseded in part by ADR 15: only what does harm on its own is hidden by default, and the local model and the quasi-identifier rules are opt-in. ADR 32 turns most of the rules back on, not the local model.

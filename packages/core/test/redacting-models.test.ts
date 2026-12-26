@@ -110,7 +110,7 @@ describe("RedactingModels spellings", () => {
       const message: AssistantMessage = {
         ...failed(""),
         stopReason: "stop",
-        content: [{ type: "text", text: "Yes, ⟦NAME1⟧ is in /home/⟦NAME1⟧." }],
+        content: [{ type: "text", text: "Yes, ⟦NAME1⟧ is in /home/⟦USERNAME1⟧." }],
       };
       delete message.errorMessage;
       stream.push({ type: "done", reason: "stop", message });
@@ -128,10 +128,14 @@ describe("RedactingModels spellings", () => {
       messages: [{ role: "user", content: "Is ann in /home/ann? And ANN, Ann?", timestamp: 0 }],
     };
     const reply = await models.completeSimple(MODEL, request);
-    expect(JSON.stringify(sent)).toContain("Is ⟦NAME1⟧ in /home/⟦NAME1⟧? And ⟦NAME1⟧, ⟦NAME1⟧?");
-    expect(saved).toEqual(["⟦NAME2⟧=ann", "⟦NAME3⟧=ANN"]);
-    // Stored with the spelling the request had in that place.
-    expect(reply.content).toEqual([{ type: "text", text: "Yes, ⟦NAME1⟧ is in /home/⟦NAME2⟧." }]);
+    expect(JSON.stringify(sent)).toContain(
+      "Is ⟦USERNAME1⟧ in /home/⟦USERNAME1⟧? And ⟦NAME1⟧, ⟦NAME1⟧?",
+    );
+    expect(saved).toEqual(["⟦USERNAME1⟧=ann", "⟦NAME2⟧=ANN"]);
+    // The user name keeps its own placeholder, so the path comes back as it was.
+    expect(reply.content).toEqual([
+      { type: "text", text: "Yes, ⟦NAME1⟧ is in /home/⟦USERNAME1⟧." },
+    ]);
     // Put back only for the value's owner.
     const forOwner = await models.withValues("p1").completeSimple(MODEL, request);
     expect(forOwner.content).toEqual([{ type: "text", text: "Yes, Ann is in /home/ann." }]);

@@ -198,8 +198,8 @@ describe("codemode", () => {
     );
     expect(offered(requests[0])).toContain("codemode");
     expect(offered(requests[0])).not.toContain("pi.codemode.models.classify");
-    // The phone number is hidden; the names stay readable (ADR 15).
-    expect(output).toContain("Ann: call ⟦PHONE1⟧\nBo: call ⟦PHONE1⟧");
+    // The phone number is hidden, and so is Ann's name.
+    expect(output).toMatch(/⟦NAME\d+⟧: call ⟦PHONE1⟧\nBo: call ⟦PHONE1⟧/);
     expect(JSON.stringify(requests)).not.toContain("987 65 432");
   });
 
@@ -214,7 +214,7 @@ describe("codemode", () => {
       id: "a1",
       extension: "mailer",
       kind: "send",
-      summary: "Send a mail to Bo",
+      summary: "Send a mail to ⟦NAME1⟧",
       status: "pending",
     });
     // The script got a placeholder that says the call waits, not something to use as its result,
@@ -225,11 +225,11 @@ describe("codemode", () => {
     // Once approved, it runs once and the outcome reaches the model as new input.
     const by = { playerId: "owner", displayName: "Vegard" };
     const done = await nudge!.approvals.decide(LOBBY, "a1", { approve: true, by }, context);
-    expect(done).toMatchObject({ status: "done", result: "Sent to Bo." });
+    expect(done).toMatchObject({ status: "done", result: "Sent to ⟦NAME1⟧." });
     expect(sent).toEqual(["Bo"]);
     await nudge!.harness.waitForIdle(context);
     const input = requests.at(-1)?.messages.findLast((m) => m.role === "user")?.content;
-    expect(JSON.stringify(input)).toContain("Vegard approved a1 (Send a mail to Bo)");
+    expect(JSON.stringify(input)).toMatch(/⟦NAME\d+⟧ approved a1 \(Send a mail to ⟦NAME1⟧\)/);
   });
 
   it("gives a script untrusted data as it is, and marks what the script gives the model", async () => {

@@ -34,6 +34,7 @@ const CURATED = [
   "Matprat",
   "Maxbo",
   "Nordnet",
+  "Philips",
   "Philips Hue",
   "Postnord",
   "Power",
@@ -55,7 +56,24 @@ const CURATED = [
   "Yr",
 ];
 
-const known = new Set([...PUBLIC_NAMES, ...CURATED].map((name) => key(name)));
+/** Norwegian public figures the Wikidata list misses, whole names only. */
+const FIGURES = [
+  "Dronning Sonja",
+  "Erna Solberg",
+  "Gro Harlem Brundtland",
+  "Jens Stoltenberg",
+  "Kari Nessa Nordtun",
+  "Kjell Magne Bondevik",
+  "Kong Harald",
+  "Kronprins Haakon",
+  "Kronprinsesse Mette-Marit",
+  "Prinsesse Ingrid Alexandra",
+  "Siv Jensen",
+  "Sylvi Listhaug",
+  "Trygve Slagsvold Vedum",
+];
+
+const known = new Set([...PUBLIC_NAMES, ...CURATED, ...FIGURES].map((name) => key(name)));
 const knownPlaces = new Set(PUBLIC_PLACES.map((name) => key(name)));
 
 function key(name: string): string {

@@ -184,10 +184,15 @@ export type ExtensionParts = Omit<Extension, "name"> & {
   /** Personal data the extension knows how to find; they run after the assistant's own. */
   readonly detectors?: readonly PiiDetector[];
   /**
-   * Tools whose results are the public web, such as a web search: the local model doesn't read
-   * them, so the names of shops and places they return stay readable. Known values stay hidden.
+   * Tools whose results are the public web, such as a web search: names, shops and places in them
+   * stay readable, and the local model doesn't read them. Known values stay hidden.
    */
   readonly publicTools?: readonly string[];
+  /**
+   * Tools that return web pages which may be someone's own, such as a browser's: names in them
+   * are hidden, but not the hosts of sites. Known values stay hidden.
+   */
+  readonly webTools?: readonly string[];
   /** A WebSocket per room for the extension's own client UI. */
   readonly roomSocket?: RoomSocketHandler;
   /** HTTP routes of its own, such as for other assistants or webhooks to call. */
@@ -366,6 +371,7 @@ export type SetUpExtension = {
   readonly rooms?: readonly RoomKind[];
   readonly detectors: readonly PiiDetector[];
   readonly publicTools?: readonly string[];
+  readonly webTools?: readonly string[];
   readonly roomSocket?: RoomSocketHandler;
   readonly routes: readonly ExtensionRoute[];
   readonly models: readonly { readonly provider: string; readonly modelId: string }[];
@@ -437,6 +443,7 @@ export async function setUpExtension(
   const {
     detectors = [],
     publicTools,
+    webTools,
     roomSocket,
     routes = [],
     models = [],
@@ -470,6 +477,7 @@ export async function setUpExtension(
     models,
     approvals,
     ...(publicTools === undefined ? {} : { publicTools }),
+    ...(webTools === undefined ? {} : { webTools }),
     ...(denials === undefined ? {} : { denials }),
     ...(problems === undefined ? {} : { problems }),
     ...(warnings === undefined ? {} : { warnings }),

@@ -120,7 +120,7 @@
     }
   ],
   "privacy": {
-    "$comment": "Off by default: only secrets, ID, card and account numbers, e-mail addresses, phone numbers and what people make private are hidden (ADR 15). deep: \"required\" also hides names, places and organisations with a local model (about 260 MB, into server/models) and refuses requests until it runs, \"preferred\" sends them with the rules alone meanwhile. allow lists words it should never hide, such as a shop it takes for a person.",
+    "$comment": "Secrets, ID, card and account numbers, e-mail addresses, phone numbers, names, home addresses, own hosts and what people make private are always hidden (ADR 32). deep: \"required\" also hides places, and names the rules miss, with a local model (about 260 MB, into server/models) and refuses requests until it runs, \"preferred\" sends them with the rules alone meanwhile. allow lists words never to take for a name, such as a shop it takes for a person.",
     "deep": "off",
     "allow": ["Kiwi"]
   },

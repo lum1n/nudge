@@ -41,7 +41,7 @@ export function sharedLocalModel(configPath: string): DeepDetector {
   return localModel;
 }
 
-/** Whether the config turns the local model on: it is off unless asked for (ADR 15). */
+/** Whether the config turns the local model on: it is off unless asked for (ADR 32). */
 export function localModelWanted(config: NudgeConfig | undefined): boolean {
   const deep = config?.privacy?.deep;
   return deep !== undefined && deep !== "off";

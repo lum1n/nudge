@@ -251,6 +251,7 @@ export function rssExtension(options: RssOptions = {}) {
         },
         // The news: places and names in stories stay readable, as in a web search (ADR 22).
         publicTools: [read.name],
+        webTools: [add.name, list.name, remove.name],
         sections: [
           section("rss", async (input, context) => {
             const room = await roomOf(input.read, input.conversationId, context).catch(

@@ -49,6 +49,8 @@ export class Players {
   constructor(
     private readonly harness: Harness,
     private readonly now: () => number,
+    /** Told of a player's name before anything else can use it, so the model never sees it. */
+    private readonly named: (displayName: string) => Promise<void> = async () => {},
   ) {}
 
   async list(context: Context): Promise<Player[]> {
@@ -78,6 +80,7 @@ export class Players {
     if (name === "") throw new Error("A player needs a name");
     const token = newToken();
     const clientId = `client-${randomUUID()}`;
+    await this.named(name);
     const player = await this.harness.commit(async (tx) => {
       const directory = await tx.doc(DirectoryDoc);
       let player = Object.values(directory.players).find(
@@ -156,6 +159,7 @@ export class Players {
   ): Promise<Player> {
     const name = displayName.trim();
     if (name === "") throw new Error("A player needs a name");
+    await this.named(name);
     return this.harness.commit(async (tx) => {
       const directory = await tx.doc(DirectoryDoc);
       const id = freeId(slug(name, "player"), (id) => id in directory.players);
@@ -175,6 +179,7 @@ export class Players {
   async ensure(id: string, displayName: string, context: Context): Promise<Player> {
     const name = displayName.trim();
     if (name === "") throw new Error("A player needs a name");
+    await this.named(name);
     return this.harness.commit(async (tx) => {
       const directory = await tx.doc(DirectoryDoc);
       const existing = directory.players[id];
@@ -192,6 +197,7 @@ export class Players {
   async rename(id: string, displayName: string, context: Context): Promise<Player> {
     const name = displayName.trim();
     if (name === "") throw new Error("A player needs a name");
+    await this.named(name);
     return this.harness.commit(async (tx) => {
       const player = (await tx.doc(DirectoryDoc)).players[id];
       if (player === undefined) throw new Error(`No player "${id}"`);

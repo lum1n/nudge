@@ -10,6 +10,7 @@ data/
 extensions/browser/.eval/
 extensions/desktop/.eval/
 packages/core/eval/privacy/.eval/
+packages/core/eval/tasks/.eval/
 # Local config: holds passwords and keys. nudge.example.json is the committed example.
 /nudge.json
 *.log

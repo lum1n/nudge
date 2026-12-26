@@ -440,6 +440,7 @@ export {
 } from "./log.ts";
 export {
   builtinDetectors,
+  criticalDetectors,
   type PiiDetector,
   quasiIdentifierDetectors,
   regexDetector,

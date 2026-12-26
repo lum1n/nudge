@@ -104,9 +104,10 @@ describe("places", () => {
       if (last?.role === "toolResult")
         return fauxAssistantMessage([fauxText(textOf(last.content))]);
       const message = request.messages.findLast((m) => m.role === "user");
-      const text = message === undefined ? "" : textOf(message.content);
+      // Read as Ann does; the model itself gets placeholders.
+      const text = message === undefined ? "" : nudge.showTo(ann.id, textOf(message.content));
       if (text.includes("asked to be reminded then")) {
-        fired.push(text);
+        fired.push(textOf(message!.content));
         return fauxAssistantMessage([fauxText("Here's your reminder.")]);
       }
       if (/save storgata 5 as home/i.test(text))
@@ -185,7 +186,7 @@ describe("places", () => {
     expect(await fires()).toHaveLength(0);
     await at(HOME);
     await until(async () => (await fires()).length === 1);
-    expect(fired[0]).toContain("Ann just got to ⟦PLACE:home⟧");
+    expect(fired[0]).toMatch(/⟦NAME\d+⟧ just got to ⟦PLACE:home⟧/);
     expect(fired[0]).toContain("Water the plants");
     // Ann doesn't share where she is in the trip room: Bo doesn't hear she got home.
     expect((await fires())[0]!.data).toMatchObject({

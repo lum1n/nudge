@@ -1,6 +1,7 @@
 import { domainDetector, ipDetector, usernameDetector } from "./hosts.ts";
-import { addressDetector, nameDetector } from "./people.ts";
-import { orgDetector, placeDetector } from "./places.ts";
+import { addressDetector, postcodeDetector, isEverydayName, nameDetector } from "./people.ts";
+import { isNorwegianPlace, orgDetector, placeDetector } from "./places.ts";
+import { vaultKey } from "./vault.ts";
 
 /** A run of text a detector found: `text.slice(start, end)` is the personal value. */
 export type Span = { readonly start: number; readonly end: number };
@@ -8,6 +9,17 @@ export type Span = { readonly start: number; readonly end: number };
 /** Finds one kind of personal data. `kind` is upper-case letters only; it names the placeholder, as in `⟦EMAIL1⟧`. */
 export type PiiDetector = {
   readonly kind: string;
+  /**
+   * Finds what points to a "person", such as a name, or to their "host", rather than what does
+   * harm on its own. It isn't looked for everywhere (see `detectorsFor`), so a public page about
+   * someone stays readable; what the vault knows already is hidden there too.
+   */
+  readonly identifies?: "person" | "host";
+  /**
+   * Whether a value is hidden only where this detector finds it, not wherever it is written. For
+   * values that are everyday text elsewhere: "1958" after "født 3. mai", or `dev` in `/home/dev`.
+   */
+  readonly onlyHere?: (value: string) => boolean;
   find(text: string): Iterable<Span>;
 };
 
@@ -164,6 +176,21 @@ export const birthDateDetector: PiiDetector = {
 };
 
 /**
+ * The year of a date of birth. The day and month stay, so the assistant can still remind someone
+ * of a birthday; without the year and the name they point to no one.
+ */
+export const birthYearDetector: PiiDetector = {
+  kind: "BIRTHYEAR",
+  *find(text) {
+    for (const { start, end } of birthDateDetector.find(text)) {
+      const year = /^\d{4}(?=-)|\d{4}$|(?<=[./]\s?)\d{2}$/u.exec(text.slice(start, end));
+      if (year !== null)
+        yield { start: start + year.index, end: start + year.index + year[0].length };
+    }
+  },
+};
+
+/**
  * Secrets that let someone act as their owner: keys and tokens of well-known formats, private key
  * blocks, JSON web tokens, bearer tokens, and what follows "password:" or "passord:".
  */
@@ -194,12 +221,8 @@ export const secretDetector: PiiDetector = {
   },
 };
 
-/**
- * The detectors every assistant runs: only what does harm on its own (ADR 15). Names, places,
- * organisations, hosts and the like stay readable; the detectors for them are here for the local
- * model and for hosts that want them.
- */
-export const builtinDetectors: readonly PiiDetector[] = [
+/** What does harm on its own (ADR 15): it lets someone act as a person, take money or reach them. */
+export const criticalDetectors: readonly PiiDetector[] = [
   secretDetector,
   emailDetector,
   ibanDetector,
@@ -210,20 +233,96 @@ export const builtinDetectors: readonly PiiDetector[] = [
   phoneCueDetector,
 ];
 
-/** Everything ADR 22 hid: the built-in detectors and those for names, places and hosts. */
+const identifying = (
+  detector: PiiDetector,
+  onlyHere?: (value: string) => boolean,
+): PiiDetector => ({
+  ...detector,
+  identifies: detector.kind === "DOMAIN" || detector.kind === "IP" ? "host" : "person",
+  ...(onlyHere === undefined ? {} : { onlyHere }),
+});
+const always = () => true;
+
+/** What points to a person or their home (ADR 32), found by rules and lists. */
+const identifyingDetectors: readonly PiiDetector[] = [
+  identifying(usernameDetector, always),
+  identifying(domainDetector),
+  identifying(ipDetector),
+  identifying(plateDetector),
+  identifying(vinDetector),
+  identifying(birthYearDetector, always),
+  identifying(addressDetector),
+  identifying(postcodeDetector, always),
+  // "Lillestrøm skole" is hidden, the station Lillestrøm is not.
+  identifying(orgDetector, isNorwegianPlace),
+  identifying(nameDetector(), isEverydayName),
+];
+
+/**
+ * The detectors every assistant runs: what does harm on its own, and what points to a person or
+ * their home (ADR 32). Places, stations and well-known names stay readable, since the assistant
+ * needs them to plan a trip or look something up.
+ */
+export const builtinDetectors: readonly PiiDetector[] = [
+  ...criticalDetectors,
+  ...identifyingDetectors,
+];
+
+/** Everything ADR 22 hid: the built-in detectors, and those for places and whole birth dates. */
 export const quasiIdentifierDetectors: readonly PiiDetector[] = [
   ...builtinDetectors,
-  usernameDetector,
-  domainDetector,
-  ipDetector,
-  plateDetector,
-  vinDetector,
-  birthDateDetector,
-  addressDetector,
-  orgDetector,
-  placeDetector(),
-  nameDetector(),
+  identifying(birthDateDetector, always),
+  identifying(placeDetector()),
 ];
+
+/**
+ * Where a text comes from: the "public" web (`ExtensionParts.publicTools`), or the "web", for
+ * pages that may be someone's own (`webTools`) and for what the model wrote itself.
+ */
+export type TextSource = "public" | "web";
+
+const bySource = new WeakMap<readonly PiiDetector[], Map<TextSource, readonly PiiDetector[]>>();
+
+/**
+ * The detectors for a text from `source`: on the public web none that look for people or hosts,
+ * on other pages and in answers none that look for hosts, since most there are public sites. A
+ * host of someone's own is known from what they wrote, or their tools and settings.
+ */
+export function detectorsFor(
+  detectors: readonly PiiDetector[],
+  source: TextSource | undefined,
+): readonly PiiDetector[] {
+  if (source === undefined) return detectors;
+  let sources = bySource.get(detectors);
+  if (sources === undefined) bySource.set(detectors, (sources = new Map()));
+  let kept = sources.get(source);
+  if (kept === undefined) {
+    kept = detectors.filter(({ identifies }) =>
+      source === "public" ? identifies === undefined : identifies !== "host",
+    );
+    sources.set(source, kept);
+  }
+  return kept;
+}
+
+/** The detectors with `words` left readable by those that find what points to a person. */
+export function allowing(
+  detectors: readonly PiiDetector[],
+  words: readonly string[],
+): readonly PiiDetector[] {
+  const allowed = new Set(words.map(vaultKey));
+  return detectors.map((detector) =>
+    detector.identifies
+      ? {
+          ...detector,
+          *find(text: string) {
+            for (const span of detector.find(text))
+              if (!allowed.has(vaultKey(text.slice(span.start, span.end)))) yield span;
+          },
+        }
+      : detector,
+  );
+}
 
 export function luhnValid(number: string): boolean {
   if (number.length < 13 || number.length > 19) return false;

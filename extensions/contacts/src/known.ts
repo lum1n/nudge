@@ -11,15 +11,13 @@ const MIN_DIGITS = 7;
 export type KnownOptions = {
   /** Hide people's whole names; e-mail addresses and phone numbers are hidden either way. */
   readonly names: boolean;
-  /** Names that stay readable, lower-case, such as players' display names. */
-  readonly readable: ReadonlySet<string>;
 };
 
 /**
  * The names, e-mail addresses and phone numbers in the address books, as detectors: wherever one
  * shows up in text on its way to the model, it is hidden like a found e-mail address. A name is
  * only hidden whole and with at least two words, so a contact called "Mom" or "Post" leaves those
- * words readable; companies' names stay readable as organisations do (ADR 15).
+ * words readable; companies' names stay readable as well-known organisations do (ADR 32).
  */
 export class KnownContacts {
   /** Whole names by their first word, as lower-case words. */
@@ -40,7 +38,6 @@ export class KnownContacts {
         const whole = [contact.name];
         if (contact.given && contact.family) whole.push(`${contact.given} ${contact.family}`);
         for (const name of whole) {
-          if (options.readable.has(name.trim().toLowerCase())) continue;
           const words = wordsOf(name);
           if (words.length < 2) continue;
           const first = words[0]!;
@@ -56,14 +53,6 @@ export class KnownContacts {
     this.names = names;
     this.emails = emails;
     this.phones = phones;
-  }
-
-  /** Whether a contact's whole name is `name`, as the detectors would hide it. */
-  hides(name: string): boolean {
-    const words = wordsOf(name);
-    return (this.names.get(words[0] ?? "") ?? []).some(
-      (other) => other.join(" ") === words.join(" "),
-    );
   }
 
   readonly detectors: readonly PiiDetector[] = [

@@ -24,7 +24,7 @@ import {
   type Tool,
 } from "@earendil-works/pi-ai";
 import { type ResolveAttachment, resolveAttachments } from "../attachments/attachments.ts";
-import type { PiiDetector } from "../privacy/detectors.ts";
+import type { PiiDetector, TextSource } from "../privacy/detectors.ts";
 import { DeepUnavailable } from "../privacy/deep/detector.ts";
 import { mapStrings, redactContext, rehydrateMessage } from "../privacy/redact.ts";
 import { withoutPlaceholders } from "../privacy/tool-values.ts";
@@ -69,6 +69,7 @@ export class RedactingModels implements Models {
   private ownRefuse: () => string | undefined = () => undefined;
   private ownScan: Scan = async () => {};
   private ownAttachments: ResolveAttachment | undefined;
+  private ownToolSources: () => ReadonlyMap<string, TextSource> = () => new Map();
   private readonly valued = new Map<string | undefined, RedactingModels>();
 
   /**
@@ -126,6 +127,15 @@ export class RedactingModels implements Models {
 
   set attachments(resolve: ResolveAttachment | undefined) {
     this.ownAttachments = resolve;
+  }
+
+  /** The tools whose results are the web's; see `ExtensionParts.publicTools` and `webTools`. */
+  get toolSources(): () => ReadonlyMap<string, TextSource> {
+    return this.root?.toolSources ?? this.ownToolSources;
+  }
+
+  set toolSources(sources: () => ReadonlyMap<string, TextSource>) {
+    this.ownToolSources = sources;
   }
 
   /**
@@ -337,7 +347,13 @@ export class RedactingModels implements Models {
     try {
       const resolved = await resolveAttachments(context, this.attachments ?? notShown);
       await this.scanFirst(resolved);
-      redacted = redactContext(withDeclaredTools(resolved), this.vault, this.detectors, seen);
+      redacted = redactContext(
+        withDeclaredTools(resolved),
+        this.vault,
+        this.detectors,
+        seen,
+        this.toolSources(),
+      );
       await this.flush();
     } catch (error) {
       throw error instanceof RequestRefused ? error : new RedactionFailed(error);

@@ -1,4 +1,4 @@
-import { builtinDetectors, type Span } from "./privacy/detectors.ts";
+import { criticalDetectors, type Span } from "./privacy/detectors.ts";
 
 export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -92,7 +92,7 @@ export function errorFields(error: unknown): LogFields {
  */
 export function scrubLog(text: string): string {
   const spans: (Span & { kind: string })[] = [];
-  for (const detector of builtinDetectors)
+  for (const detector of criticalDetectors)
     for (const span of detector.find(text)) spans.push({ ...span, kind: detector.kind });
   if (spans.length === 0) return text;
   spans.sort((a, b) => a.start - b.start || b.end - a.end);

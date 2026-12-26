@@ -76,8 +76,6 @@ export class InvalidPersonal extends Error {
 export type PersonalValues = {
   /** Protects a value, as `owner`'s alone if given, and gives its placeholder. */
   readonly protect: (value: string, kind: string, owner?: string) => Promise<string>;
-  /** A placeholder for a value that stays readable everywhere, as names are (ADR 15). */
-  readonly readable: (value: string, kind: string) => Promise<string>;
   readonly forget: (placeholder: string) => Promise<void>;
   readonly entry: (placeholder: string) => VaultEntry | undefined;
 };
@@ -163,7 +161,7 @@ export class Personal {
     check(update);
     const before = (await this.harness.snapshot(PersonalDoc, playerId, context)) ?? {};
     // Everyone in a room sees who wrote what: a full name that is also someone's display name
-    // stays as readable as the display name, written as it is there.
+    // is hidden from the model but is no one's own, written as it is there.
     const names = new Map(
       (await this.players.list(context)).map((player) => [
         player.displayName.trim().toLowerCase(),
@@ -181,7 +179,7 @@ export class Personal {
           ? null
           : shown === undefined
             ? await this.values.protect(value, kind, playerId)
-            : await this.values.readable(shown, kind);
+            : await this.values.protect(shown, kind);
     }
     let location: PersonalState["location"] | null | undefined;
     if (update.location === null) location = null;

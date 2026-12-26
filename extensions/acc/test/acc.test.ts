@@ -358,7 +358,7 @@ describe("acc", () => {
     const answers = () => events.flatMap((e) => (e.type === "answer" ? [e.text] : []));
     await say("Save this script: return await tools.acc_hosts({});");
     expect(answers().at(-1)).toContain("Saved script hosts");
-    expect(answers().at(-1)).toContain("devbox (u@10.0.0.2): reachable");
+    expect(answers().at(-1)).toContain("devbox (u@⟦IP1⟧): reachable");
 
     await say("Save this script: return await tools.acc_hosts({ trust_new_key: 'devbox' });");
     expect(answers().at(-1)).toContain("Not saved");
@@ -381,7 +381,9 @@ describe("acc", () => {
     expect(acc.configs).toEqual(["local"]);
     const conversation = await nudge.conversation(LOBBY, context);
     const entries = await conversation.entries({}, 50, undefined, context);
-    expect(JSON.stringify(entries.items)).toContain("claude-here: claude in /home/me/app, running");
+    expect(JSON.stringify(entries.items)).toContain(
+      "claude-here: claude in /home/⟦USERNAME1⟧/app, running",
+    );
   });
 
   it("names machines by their address when unnamed, and keeps names apart", () => {

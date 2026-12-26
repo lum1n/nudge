@@ -152,17 +152,17 @@ const ServerSchema = Type.Object({
   updates: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("off")])),
 });
 
-/** What is kept from the models beyond the rules (ADR 22, ADR 15). */
+/** What is kept from the models beyond the rules (ADR 22, ADR 32). */
 const PrivacySchema = Type.Object({
   /**
-   * The local model that hides names, places and organisations too, which are readable otherwise.
+   * The local model that hides places too, and the names and organisations the rules miss.
    * "off" (default) never downloads or runs it, "required" refuses requests while it is missing,
    * "preferred" sends them with the rules alone meanwhile.
    */
   deep: Type.Optional(
     Type.Union([Type.Literal("required"), Type.Literal("preferred"), Type.Literal("off")]),
   ),
-  /** Words the local model never hides, such as a shop it keeps taking for a person. */
+  /** Words never taken for a name, host or the like, such as a shop it keeps taking for a person. */
   allow: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
 });
 
