@@ -41,7 +41,8 @@
   "scripts": {
     "build": "tsc -b",
     "bench:redaction": "node scripts/redaction-bench.ts",
-    "eval:privacy": "node eval/privacy/run.ts"
+    "eval:privacy": "node eval/privacy/run.ts",
+    "eval:tasks": "node eval/tasks/run.ts"
   },
   "dependencies": {
     "@earendil-works/chord": "1.2.0",

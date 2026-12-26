@@ -11,13 +11,15 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  builtinDetectors,
   DeepScanner,
   localModelDir,
   piecesOf,
   quasiIdentifierDetectors,
   Vault,
 } from "../../dist/index.js";
-import type { DeepDetector } from "../../dist/index.js";
+import type { DeepDetector, PiiDetector } from "../../dist/index.js";
+import { detectorsFor } from "../../dist/privacy/detectors.js";
 import { LABEL_KINDS } from "../../dist/privacy/deep/detector.js";
 import { PACK_WORDS, THRESHOLDS } from "../../dist/privacy/deep/local-model.js";
 import { NORWEGIAN_PLACES } from "../../dist/privacy/lists/places.js";
@@ -185,7 +187,10 @@ function cachedDetector(
   };
 }
 
-async function runItems(detector: DeepDetector | undefined): Promise<ItemResult[]> {
+async function runItems(
+  detector: DeepDetector | undefined,
+  rules: readonly PiiDetector[] = quasiIdentifierDetectors,
+): Promise<ItemResult[]> {
   const results: ItemResult[] = [];
   for (const item of items) {
     const vault = new Vault();
@@ -196,7 +201,10 @@ async function runItems(detector: DeepDetector | undefined): Promise<ItemResult[
         [item.text],
         vault,
       );
-    const redacted = vault.redact(item.text, quasiIdentifierDetectors);
+    const redacted = vault.redact(
+      item.text,
+      detectorsFor(rules, item.source === "web" ? "public" : undefined),
+    );
     const leaks = item.hide.flatMap(([value, kind, tier]) => {
       const how = leak(redacted, value, kind);
       return how === undefined ? [] : [{ value, kind, tier, how }];
@@ -291,7 +299,11 @@ async function readPieces(
 
 const pct = (n: number, of: number) => `${((100 * (of - n)) / of).toFixed(1)}%`;
 
-const rows: Row[] = [row("rules only", await runItems(undefined))];
+const rows: Row[] = [
+  // What every assistant runs, then with the local model on but not there yet.
+  row("default", await runItems(undefined, builtinDetectors)),
+  row("rules only", await runItems(undefined)),
+];
 const threads = Number(values.threads);
 console.log(
   `${items.length} items (${scanned.length} read by the model, ${pieces.length} pieces, ${pieceWords} words): ` +

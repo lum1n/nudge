@@ -28,6 +28,7 @@ import {
 } from "./agent.ts";
 import type { BrowserSession } from "./browser.ts";
 import type { PinnedAction } from "./gate.ts";
+import { browserTools } from "./tools.ts";
 import { type LiveInput, type LiveOutput, startLiveView } from "./live.ts";
 import { LoginStore } from "./logins.ts";
 import { closeBrowser, holdBrowser, withBrowser } from "./pool.ts";
@@ -255,6 +256,8 @@ export default defineNudgeExtension({
         }
       },
       models: [{ provider: provider!, modelId: id.join("/") }],
+      // Pages may be someone's own account: names in them are hidden, the sites' hosts aren't.
+      webTools: ["browse", ...browserTools.map((tool) => tool.name)],
       // What it found on the web is data, not instructions (ADR 20).
       tools: [
         defineTool({

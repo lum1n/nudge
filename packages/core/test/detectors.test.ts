@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { builtinDetectors, quasiIdentifierDetectors, Vault } from "../src/index.ts";
 import { domainDetector, ipDetector, usernameDetector } from "../src/privacy/hosts.ts";
+import { nameDetector } from "../src/privacy/people.ts";
 import { orgDetector, placeDetector } from "../src/privacy/places.ts";
 import {
+  allowing,
   birthDateDetector,
   cardDetector,
   phoneCueDetector,
@@ -140,7 +142,7 @@ describe("quasi-identifiers", () => {
   });
 });
 
-describe("what every assistant hides (ADR 15)", () => {
+describe("what every assistant hides (ADR 32)", () => {
   it("finds keys, tokens and passwords, not the words around them", () => {
     expect(
       found(
@@ -179,12 +181,56 @@ describe("what every assistant hides (ADR 15)", () => {
     expect(found(cardDetector, text)).toEqual(cards);
   });
 
-  it("leaves names, places, hosts and API words readable", () => {
+  it("hides what points to a person, and leaves places, API words and other dates", () => {
     const vault = new Vault();
     const text =
-      "Kari Nordby bor på Sørumsand, HA på hass.kjeks.dev, POST to NSR:StopPlace:58404, født 3. mai 1958, EL 12345. Ring +47 912 34 567.";
-    expect(vault.redact(text, builtinDetectors)).toBe(
-      "Kari Nordby bor på Sørumsand, HA på hass.kjeks.dev, POST to NSR:StopPlace:58404, født 3. mai 1958, EL 12345. Ring ⟦PHONE1⟧.",
+      "Kari Nordby bor på Sørumsand, HA på hass.kjeks.dev, POST to NSR:StopPlace:58404, født 3. mai 1958, EL 12345. Ring +47 912 34 567. Hytta er fra 1958.";
+    const redacted = vault.redact(text, builtinDetectors);
+    expect(redacted).toBe(
+      "⟦NAME1⟧ bor på Sørumsand, HA på ⟦DOMAIN1⟧, POST to NSR:StopPlace:58404, født 3. mai ⟦BIRTHYEAR1⟧, ⟦PLATE1⟧. Ring ⟦PHONE1⟧. Hytta er fra 1958.",
     );
+    expect(vault.rehydrate(redacted)).toBe(text);
+  });
+
+  it("gives an address one placeholder, with and without its postcode, and leaves the town", () => {
+    const vault = new Vault();
+    const text = "Kirkeveien 12, 2004 Lillestrøm. Fra Kirkeveien 12 i 2004.";
+    const redacted = vault.redact(text, builtinDetectors);
+    expect(redacted).toBe("⟦ADDRESS1⟧, ⟦POSTCODE1⟧ Lillestrøm. Fra ⟦ADDRESS1⟧ i 2004.");
+    expect(vault.rehydrate(redacted)).toBe(text);
+  });
+
+  it.each([
+    ["What is Kari Solheim's number?", ["Kari Solheim"]],
+    ["Kari Solheims bil, Ola Hansens hus", ["Kari Solheim", "Ola Hansen"]],
+    ["Kari Moss ringte", ["Kari Moss"]],
+    ["Hent emma kl 4, sier Theo", ["emma", "Theo"]],
+    ["Theos sykkel og Emma's bag", ["Theo", "Emma"]],
+    ["Spør Per om det", ["Per"]],
+  ])("finds the given names in %j", (text, names) => {
+    expect(found(nameDetector(), text)).toEqual(names);
+  });
+
+  it.each([
+    "Thu 5 Nov, This week, Philips Hue, Line 4, Else run",
+    "Mark as read. Even so, Ask me later. Per dag 40 kr.",
+    "if x elif y; user.emma.id; /emma/x; const noah = 1; noah: 2",
+    '{"to": "Oslo S", "method": "POST", "name": "StopPlace"}',
+    "Toget fra Lillestrøm til Trondheim, Rema 1000 på Storo",
+    "CREATE TABLE AS SELECT 1",
+  ])("hides nothing in %j", (text) => {
+    expect(new Vault().redact(text, builtinDetectors)).toBe(text);
+  });
+
+  it("hides a school named after a place, not the place", () => {
+    const vault = new Vault();
+    expect(vault.redact("Lillestrøm skole ligger ved Lillestrøm stasjon", builtinDetectors)).toBe(
+      "⟦ORG1⟧ skole ligger ved Lillestrøm stasjon",
+    );
+  });
+
+  it("leaves what is allowed readable, but never what does harm on its own", () => {
+    const detectors = allowing(builtinDetectors, ["Theo", "a@b.no"]);
+    expect(new Vault().redact("Theo og Emma, a@b.no", detectors)).toBe("Theo og ⟦NAME1⟧, ⟦EMAIL1⟧");
   });
 });

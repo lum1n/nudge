@@ -183,9 +183,8 @@ describe("nudge chat --url", () => {
     await opened();
     await type("hello there", "Nudge: Hi Ann, from the server.");
     await type("/memory add Ann likes tea", /Remembered (\S+)\./);
-    expect((await nudge.memory.visible(LOBBY, context)).map((fact) => fact.text)).toEqual([
-      "Ann likes tea",
-    ]);
+    const facts = await nudge.memory.visible(LOBBY, context);
+    expect(facts.map((fact) => nudge.showTo(undefined, fact.text))).toEqual(["Ann likes tea"]);
     await type("/nudges cancel nope", "  ! No nudge nope here");
     stdin.write("/quit\n");
     await done;

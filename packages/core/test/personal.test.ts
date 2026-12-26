@@ -212,7 +212,7 @@ describe("personal details", () => {
     expect(before).not.toContain("Where people here are");
     expect(after).toContain("Where people here are now");
     expect(after).toMatch(
-      /- Ann: ⟦LOCATION\d+⟧ \(latitude ⟦LATITUDE\d+⟧, longitude ⟦LONGITUDE\d+⟧; as of/,
+      /- ⟦NAME\d+⟧: ⟦LOCATION\d+⟧ \(latitude ⟦LATITUDE\d+⟧, longitude ⟦LONGITUDE\d+⟧; as of/,
     );
     // Her location only: not her other details.
     expect(after).not.toContain("personal details");
@@ -232,8 +232,8 @@ describe("personal details", () => {
     );
     expect(nudge.privateValues(ann.id)).toEqual([]);
     expect(nudge.showTo(bo.id, "Ann Berg wrote")).toBe("Ann Berg wrote");
-    // Nor hidden from the model, as other names aren't (ADR 15).
-    expect(nudge.redact("Ann Berg wrote")).toBe("Ann Berg wrote");
+    // Hidden from the model all the same.
+    expect(nudge.redact("Ann Berg wrote")).toBe("⟦NAME1⟧ wrote");
     await nudge.close(context);
   });
 

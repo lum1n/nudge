@@ -29,7 +29,8 @@ export function keepsPlaceholders<T extends ToolRegistration>(tool: T): T {
 export type ToolValues = {
   /** The turn of a conversation, see `turnOf`. */
   readonly turn: (conversationId: ConversationId, context: Context) => Promise<Turn>;
-  readonly redact: (text: string) => string;
+  /** Redacts what `tool` returned, printed or reported; see `detectorsFor`. */
+  readonly redact: (text: string, tool: string) => string;
   /** Puts back the values `viewer` may see; see `Vault.rehydrateFor`. */
   readonly rehydrate: (viewer: string | undefined, text: string) => string;
   /** Models that put back the values `viewer` may see, for tools that act on what a model answers. */
@@ -59,7 +60,8 @@ type NestedReads = { readonly start: Turn["start"]; readonly sources: Set<string
 function wrap(tool: ToolRegistration, values: ToolValues): ToolRegistration {
   const placeholders = (tool as { [PLACEHOLDERS]?: true })[PLACEHOLDERS] === true;
   const untrusted = isUntrusted(tool);
-  const { redact, rehydrate } = values;
+  const { rehydrate } = values;
+  const redact = (text: string) => values.redact(text, tool.name);
   const json = <T extends JsonValue | undefined>(value: T): T => mapStrings(value, redact);
   const nested = nestedReads.get(values) ?? new Map<ConversationId, NestedReads>();
   nestedReads.set(values, nested);

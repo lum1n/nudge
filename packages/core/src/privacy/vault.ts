@@ -27,9 +27,15 @@ export type VaultEntry = {
    * Another way the value behind this placeholder was written, such as `vegard` for `Vegard`: it
    * matches as that value and shares its owner and state, but comes back as written, so a round
    * trip gives the text back exactly. The model sees only the value's own placeholder (see
-   * `Vault.redactForModel`).
+   * `Vault.redactForModel`), unless the spelling is of another kind: a user name is not a name.
    */
   readonly spellingOf?: string;
+  /**
+   * Hidden less widely than everywhere it is written, since it is everyday text elsewhere: "here"
+   * only where a detector finds it (`PiiDetector.onlyHere`), "written" only written exactly so,
+   * such as a player called "Bo".
+   */
+  readonly only?: "here" | "written";
 };
 
 /**
@@ -48,6 +54,14 @@ const WORD = /[\p{L}\p{N}_]/u;
 const MAX_CACHED_CHARS = 4_000_000;
 /** Kinds whose values may take a Norwegian possessive `s`, as in "Anns bil". */
 const POSSESSIVE_KINDS = new Set(["NAME", "PLACE", "ORG", "ADDRESS"]);
+
+/** Texts redacted with one set of detectors. */
+type Redacted = {
+  size: number;
+  readonly texts: Map<string, string>;
+  /** The same texts as the model sees them, spellings as one (see `redactForModel`). */
+  readonly forModel: Map<string, string>;
+};
 
 /** The lookup key of a value: lower case, runs of whitespace as one space. */
 export function vaultKey(value: string): string {
@@ -84,11 +98,7 @@ export class Vault {
    */
   private redacted = {
     version: -1,
-    detectors: [] as readonly PiiDetector[],
-    size: 0,
-    texts: new Map<string, string>(),
-    /** The same texts as the model sees them, spellings as one (see `redactForModel`). */
-    forModel: new Map<string, string>(),
+    byDetectors: new Map<readonly PiiDetector[], Redacted>(),
   };
 
   constructor(entries: readonly VaultEntry[] = []) {
@@ -120,10 +130,12 @@ export class Vault {
    * Protects a value the detectors would not find, such as a person's name, and gives its
    * placeholder as written (see `VaultEntry.spellingOf`). With `owner`, the value is that player's
    * alone from now on, also where it was shown before; a value someone else owns stays theirs.
+   * `only` limits where it is hidden (see `VaultEntry.only`); a value hidden everywhere stays so.
    */
-  protect(value: string, kind: string, owner?: string): string {
+  protect(value: string, kind: string, owner?: string, only?: VaultEntry["only"]): string {
     const trimmed = value.trim();
-    if (trimmed.length < 2)
+    // One letter or digit hidden everywhere would take texts apart; hidden here only, an age may be one.
+    if (trimmed.length < (only === "here" ? 1 : 2))
       throw new Error("Refusing to protect a value shorter than two characters");
     if (!/^[A-Z]+$/.test(kind))
       throw new Error(`Placeholder kind must be upper-case letters, got "${kind}"`);
@@ -138,26 +150,38 @@ export class Vault {
     const released = this.releasedByKey.get(vaultKey(trimmed));
     if (released !== undefined) {
       // Hidden again, under its old placeholder.
-      const { released: _, ...hidden } = released;
-      const entry = owner === undefined ? hidden : { ...hidden, owner };
+      const { released: _, only: __, ...hidden } = released;
+      const entry: VaultEntry = {
+        ...hidden,
+        ...(owner === undefined ? {} : { owner }),
+        ...(only === undefined ? {} : { only }),
+      };
       this.insert(entry);
       this.unsaved.push(entry);
-      return this.placeholderAsWritten(entry, trimmed, true);
+      return this.placeholderAsWritten(entry, trimmed, true, kind);
     }
-    const existing = this.byKey.get(vaultKey(trimmed));
+    let existing = this.byKey.get(vaultKey(trimmed));
     if (existing !== undefined) {
-      if (owner !== undefined && existing.owner === undefined) {
-        const owned = { ...existing, owner };
-        this.insert(owned);
-        this.unsaved.push(owned);
+      const owned = owner !== undefined && existing.owner === undefined;
+      const wider = existing.only !== undefined && only !== "here" && existing.only !== only;
+      if (owned || wider) {
+        const { only: _, ...rest } = existing;
+        existing = {
+          ...rest,
+          ...(owned ? { owner } : {}),
+          ...(only === undefined ? {} : { only }),
+        };
+        this.insert(existing);
+        this.unsaved.push(existing);
       }
-      return this.placeholderAsWritten(existing, trimmed, true);
+      return this.placeholderAsWritten(existing, trimmed, true, kind);
     }
     const entry: VaultEntry = {
       value: trimmed,
       kind,
       placeholder: this.nextPlaceholder(kind),
       ...(owner === undefined ? {} : { owner }),
+      ...(only === undefined ? {} : { only }),
     };
     this.insert(entry);
     this.unsaved.push(entry);
@@ -216,12 +240,14 @@ export class Vault {
       forgotten: true,
       hash: hashOf(entry.value),
       words: vaultKey(entry.value).split(" ").length,
+      ...(entry.only === undefined ? {} : { only: entry.only }),
     };
     this.byKey.delete(vaultKey(entry.value));
     this.insert(tombstone);
     this.unsaved.push(tombstone);
     // Its spellings go with it, so none of them stays stored.
-    for (const spelling of this.spellings.get(entry.placeholder)?.values() ?? []) {
+    for (const spelling of this.entries) {
+      if (spelling.spellingOf !== entry.placeholder || spelling.forgotten) continue;
       const gone: VaultEntry = {
         value: "",
         kind: spelling.kind,
@@ -295,13 +321,24 @@ export class Vault {
     const before = this.changes;
     const redacted = mapOutsidePlaceholders(this.withReleased(text), (outer) =>
       mapOutsidePlaceholders(this.hideForgotten(outer, detectors), (segment) => {
+        let found = "";
+        let last = 0;
         for (const span of pickSpans(segment, detectors)) {
           const value = segment.slice(span.start, span.end);
           if (this.forgot(value)) continue;
           // Only new values: an owner given here must not take a value others already saw.
-          this.protect(value, span.kind, this.byKey.has(vaultKey(value)) ? undefined : owner);
+          const of = this.byKey.has(vaultKey(value)) ? undefined : owner;
+          // What someone owns is hidden everywhere.
+          const only = span.onlyHere && of === undefined ? "here" : undefined;
+          const placeholder = this.protect(value, span.kind, of, only);
+          // A value found here only is replaced here; the rest wherever it is written.
+          if (!span.onlyHere) continue;
+          found += segment.slice(last, span.start) + placeholder;
+          last = span.end;
         }
-        return this.replaceKnown(segment);
+        return mapOutsidePlaceholders(found + segment.slice(last), (rest) =>
+          this.replaceKnown(rest),
+        );
       }),
     );
     // Values found here change the vault, and with it what other texts redact to.
@@ -342,23 +379,28 @@ export class Vault {
 
   /** The placeholder the model sees for `placeholder`: its value's own, for a spelling. */
   mainPlaceholder(placeholder: string): string {
-    const spellingOf = this.byPlaceholder.get(placeholder)?.spellingOf;
-    return spellingOf !== undefined && this.byPlaceholder.has(spellingOf)
-      ? spellingOf
+    const entry = this.byPlaceholder.get(placeholder);
+    if (entry?.spellingOf === undefined) return placeholder;
+    // A user name stays apart from the name it spells, so a path or login the model writes with
+    // it comes back as `vegard`, not "Vegard".
+    return this.byPlaceholder.get(entry.spellingOf)?.kind === entry.kind
+      ? entry.spellingOf
       : placeholder;
   }
 
-  /** The redacted texts for `detectors` at this version of the vault, emptied when either changed. */
-  private cacheFor(detectors: readonly PiiDetector[]): Vault["redacted"] {
-    if (this.redacted.version !== this.changes || this.redacted.detectors !== detectors)
-      this.redacted = {
-        version: this.changes,
-        detectors,
-        size: 0,
-        texts: new Map(),
-        forModel: new Map(),
-      };
-    return this.redacted;
+  /** The redacted texts for `detectors` at this version of the vault, emptied when it changes. */
+  private cacheFor(detectors: readonly PiiDetector[]): Redacted {
+    if (this.redacted.version !== this.changes)
+      this.redacted = { version: this.changes, byDetectors: new Map() };
+    const { byDetectors } = this.redacted;
+    let cache = byDetectors.get(detectors);
+    if (cache === undefined) {
+      // An assistant uses three sets: its own, and those for the web (`detectorsFor`).
+      if (byDetectors.size >= 3) byDetectors.clear();
+      cache = { size: 0, texts: new Map(), forModel: new Map() };
+      byDetectors.set(detectors, cache);
+    }
+    return cache;
   }
 
   /** Puts the values back. Placeholders this vault does not know, or forgot, stay as they are. */
@@ -458,14 +500,20 @@ export class Vault {
       for (const to of trail === 0 ? [end] : [end, end - trail]) {
         if (to - from < 2) continue;
         const entry = this.forgottenByHash.get(hashOf(text.slice(from, to)));
-        if (entry !== undefined) return { start: from, end: to, placeholder: entry.placeholder };
+        if (entry !== undefined && this.hiddenAs(entry, text.slice(from, to)))
+          return { start: from, end: to, placeholder: entry.placeholder };
         // "Anns bil": names and places may take a possessive `s`.
         if (text[to - 1] !== "s" || to - 1 - from < 2) continue;
         const named = this.forgottenByHash.get(hashOf(text.slice(from, to - 1)));
-        if (named !== undefined && POSSESSIVE_KINDS.has(named.kind))
+        if (named !== undefined && named.only === undefined && POSSESSIVE_KINDS.has(named.kind))
           return { start: from, end: to - 1, placeholder: named.placeholder };
       }
     return undefined;
+  }
+
+  /** Whether a forgotten value is hidden outside what detectors find; only its hash is known. */
+  private hiddenAs(entry: VaultEntry, written: string): boolean {
+    return entry.only === undefined || (entry.only === "written" && /^\p{Lu}/u.test(written));
   }
 
   /** Text with the placeholders of released values put back. */
@@ -495,10 +543,11 @@ export class Vault {
 
   private replaceKnown(text: string): string {
     if (this.byKey.size === 0) return text;
-    this.matcher ??= matcherOf([...this.byKey.entries()]);
+    this.matcher ??= matcherOf([...this.byKey.entries()].filter(([, { only }]) => only !== "here"));
     return this.matcher.replace(text, (match) => {
       const entry = this.byKey.get(vaultKey(match));
-      return entry === undefined ? match : this.placeholderAsWritten(entry, match, true);
+      if (entry === undefined || (entry.only === "written" && match !== entry.value)) return match;
+      return this.placeholderAsWritten(entry, match, true);
     });
   }
 
@@ -514,15 +563,22 @@ export class Vault {
    * else its spelling's, which `create` adds when there is none yet. A named placeholder
    * (⟦PLACE:home⟧) stays as it is, since its name is what the model needs.
    */
-  private placeholderAsWritten(entry: VaultEntry, written: string, create: boolean): string {
+  private placeholderAsWritten(
+    entry: VaultEntry,
+    written: string,
+    create: boolean,
+    kind = entry.kind,
+  ): string {
     if (written === entry.value || entry.placeholder.includes(":")) return entry.placeholder;
     const known = this.spellings.get(entry.placeholder)?.get(written);
-    if (known !== undefined) return known.placeholder;
+    // Found as a user name now, stored as a name before user names were told apart.
+    const renamed = kind === "USERNAME" && known !== undefined && known.kind !== kind;
+    if (known !== undefined && !renamed) return known.placeholder;
     if (!create) return entry.placeholder;
     const spelling: VaultEntry = {
       value: written,
-      kind: entry.kind,
-      placeholder: this.nextPlaceholder(entry.kind),
+      kind,
+      placeholder: this.nextPlaceholder(kind),
       spellingOf: entry.placeholder,
     };
     this.insert(spelling);
@@ -669,16 +725,20 @@ function mapOutsidePlaceholders(text: string, change: (segment: string) => strin
   return result + change(text.slice(last));
 }
 
+type Found = Span & { readonly kind: string; readonly onlyHere: boolean };
+
 /** Detector spans without overlaps: earlier first, then longer, then the earlier detector. */
-function pickSpans(text: string, detectors: readonly PiiDetector[]): (Span & { kind: string })[] {
-  const spans: (Span & { kind: string; rank: number })[] = [];
+function pickSpans(text: string, detectors: readonly PiiDetector[]): Found[] {
+  const spans: (Found & { rank: number })[] = [];
   detectors.forEach((detector, rank) => {
     for (const span of detector.find(text)) {
-      if (span.end - span.start >= 2) spans.push({ ...span, kind: detector.kind, rank });
+      if (span.end - span.start < 2) continue;
+      const onlyHere = detector.onlyHere?.(text.slice(span.start, span.end)) ?? false;
+      spans.push({ ...span, kind: detector.kind, onlyHere, rank });
     }
   });
   spans.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start) || a.rank - b.rank);
-  const picked: (Span & { kind: string })[] = [];
+  const picked: Found[] = [];
   let end = 0;
   for (const span of spans) {
     if (span.start < end) continue;

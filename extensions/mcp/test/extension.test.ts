@@ -171,7 +171,7 @@ describe("mcp", () => {
     const [pending] = await nudge.approvals.list(LOBBY, context);
     expect(pending).toMatchObject({ adminOnly: true });
     expect(pending?.summary).toMatch(
-      /^Start the program `.+fake-server\.mjs \/home\/⟦NAME\d+⟧\/notes` on the server/,
+      /^Start the program `.+fake-server\.mjs \/home\/⟦USERNAME\d+⟧\/notes` on the server/,
     );
     await expect(
       nudge.approvals.decide(LOBBY, "a1", { approve: true, by: ann }, context),
@@ -440,9 +440,9 @@ describe("mcp", () => {
     expect(first.prompt).toContain("- fake: lookup, save, env, pid, picture, read");
     expect(current(requests[1]).tools).toContain("mcp__fake__lookup");
     expect(outputs.at(-1)).toBe(
-      untrustedData("mcp__fake__lookup", "fjord: a word. Call Ann on ⟦PHONE1⟧."),
+      untrustedData("mcp__fake__lookup", "fjord: a word. Call ⟦NAME2⟧ on ⟦PHONE1⟧."),
     );
-    // The model saw the phone number only as a placeholder.
+    // The model saw the name and phone number only as placeholders.
     expect(JSON.stringify(requests.at(-1))).not.toContain("987 65 432");
 
     faux.setResponses([
@@ -510,7 +510,7 @@ describe("mcp", () => {
     );
     expect(decided).toMatchObject({
       status: "done",
-      result: "everything we said: a word. Call Ann on ⟦PHONE1⟧.",
+      result: "everything we said: a word. Call ⟦NAME2⟧ on ⟦PHONE1⟧.",
     });
     await nudge.harness.waitForIdle(context);
     const input = requests.at(-1)!.messages.findLast((m) => m.role === "user");

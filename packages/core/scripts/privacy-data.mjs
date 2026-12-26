@@ -1,8 +1,8 @@
 // Writes the lists the privacy detectors use to src/privacy/lists/: Norwegian place names (SSB
 // kommuner and tettsteder, Entur rail stations), top-level domains (IANA), public suffixes
-// (publicsuffix.org), well-known public domains (Tranco) and well-known public names (Wikidata,
-// through QLever). Run again to refresh, all lists or some:
-//   node packages/core/scripts/privacy-data.mjs [--only places,domains,public]
+// (publicsuffix.org), well-known public domains (Tranco), well-known public names (Wikidata,
+// through QLever) and given names in Norway (SSB). Run again to refresh, all lists or some:
+//   node packages/core/scripts/privacy-data.mjs [--only places,domains,public,given]
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -133,6 +133,44 @@ async function ssbNamesInUse() {
   return names;
 }
 
+/** Words of a Hunspell dictionary written in lower case, so everyday words and no names. */
+async function dictionaryWords(language) {
+  const url = `https://raw.githubusercontent.com/wooorm/dictionaries/main/dictionaries/${language}/index.dic`;
+  const lines = (await (await get(url)).text()).split("\n").slice(1);
+  return lines
+    .map((line) => line.split(/[/\t]/)[0].trim())
+    .filter((word) => word !== "" && word === word.toLowerCase());
+}
+
+/**
+ * Given names that 200 people or more in Norway have (SSB), without those that are also a word in
+ * Norwegian or English ("Storm", "Rose") or a place ("Alta", "Florence"): hiding those would hide
+ * what is no one's name.
+ */
+async function givenNames() {
+  // Products the assistant talks about, and more a word than a name there.
+  const products = ["claude", "alexa", "julia", "odin", "thor", "elif"];
+  // "Thu 5 Nov", "jan. 2026": short days and months are in no dictionary.
+  const dates = "mon tue wed thu fri sat sun man tir ons tor fre lør søn jan jun jul des dec";
+  const { NORWEGIAN_PLACES } = await import("../src/privacy/lists/places.ts");
+  const { PUBLIC_PLACES } = await import("../src/privacy/lists/public-names.ts");
+  const { variables } = await (await get("https://data.ssb.no/api/v0/no/table/10501")).json();
+  const words = new Set([
+    ...products,
+    ...dates.split(" "),
+    ...(await Promise.all(["nb", "nn", "en"].map(dictionaryWords))).flat(),
+    ...[...NORWEGIAN_PLACES, ...PUBLIC_PLACES].map((name) => name.toLowerCase()),
+  ]);
+  return variables[0].valueTexts
+    .map((name) =>
+      name
+        .trim()
+        .toLowerCase()
+        .replace(/(?<!\p{L})\p{L}/gu, (letter) => letter.toUpperCase()),
+    )
+    .filter((name) => /^\p{L}{3,}(?:-\p{L}+)?$/u.test(name) && !words.has(name.toLowerCase()));
+}
+
 const isA = (cls) => `?i wdt:P31/wdt:P279* wd:${cls}`;
 const anyOf = (classes) => classes.map((cls) => `{ ${isA(cls)} }`).join(" UNION ");
 
@@ -225,7 +263,7 @@ const list = (name, doc, values) =>
 
 const only = process.argv.includes("--only")
   ? new Set(process.argv[process.argv.indexOf("--only") + 1].split(","))
-  : new Set(["places", "domains", "public"]);
+  : new Set(["places", "domains", "public", "given"]);
 await mkdir(out, { recursive: true });
 const header = "// Made by packages/core/scripts/privacy-data.mjs; don't edit by hand.\n\n";
 
@@ -284,4 +322,18 @@ if (only.has("public")) {
       ),
   );
   console.log(`public names ${sorted(names).length}, places ${sorted(places).length}`);
+}
+
+if (only.has("given")) {
+  const names = await givenNames();
+  await writeFile(
+    join(out, "given-names.ts"),
+    header +
+      list(
+        "GIVEN_NAMES",
+        "Given names 200 people or more in Norway have (SSB) that aren't words or places.",
+        names,
+      ),
+  );
+  console.log(`given ${sorted(names).length}`);
 }

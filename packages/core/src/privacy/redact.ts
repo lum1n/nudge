@@ -1,5 +1,6 @@
 import type { AssistantMessage, Context, JsonValue, Message } from "@earendil-works/pi-ai";
-import type { PiiDetector } from "./detectors.ts";
+import { detectorsFor, type PiiDetector, type TextSource } from "./detectors.ts";
+import { noteRelatedNames } from "./related-names.ts";
 import { withoutPartialMarker, withoutUntrustedMarkers } from "./untrusted.ts";
 import { type SpellingsSeen, type Vault, withoutPartialPlaceholder } from "./vault.ts";
 
@@ -23,26 +24,45 @@ export function mapStrings<T extends JsonValue | undefined>(value: T, change: Te
  * and its sections, user and tool-result text, assistant text and tool-call arguments. Thinking
  * can't be changed (providers replay it signed), so it is dropped instead where it could carry a
  * value: before the newest user message, when unsigned (a provider then sends it as text), and
- * when it holds a value the vault knows. Leaves alone: images, and tool declarations.
+ * when it holds a value the vault knows. Leaves alone: images, and tool declarations. Then notes
+ * which names belong together (`noteRelatedNames`).
  */
 export function redactContext(
   context: Context,
   vault: Vault,
   detectors: readonly PiiDetector[],
   seen?: SpellingsSeen,
+  /** Where tools' results come from, by the tool's name; see `detectorsFor`. */
+  toolSources: ReadonlyMap<string, TextSource> = new Map(),
 ): Context {
-  const redact: Text = (text) => vault.redactForModel(text, detectors, seen);
+  const redactFrom =
+    (source?: TextSource): Text =>
+    (text) =>
+      vault.redactForModel(text, detectorsFor(detectors, source), seen);
+  const redact = redactFrom();
   const lastUser = context.messages.findLastIndex((message) => message.role === "user");
   const pass = (): Context => ({
     ...context,
     ...(context.systemPrompt === undefined ? {} : { systemPrompt: redact(context.systemPrompt) }),
-    messages: context.messages.map((message, i) => redactMessage(message, redact, i < lastUser)),
+    messages: context.messages.map((message, i) =>
+      redactMessage(message, redactFrom(sourceOf(message, toolSources)), i < lastUser),
+    ),
   });
   // A value first found late in the request ("Vethjem dyreklinikk" in a tool result) may be
   // written out earlier in it too ("is Vethjem open?"); once the vault knows it, go again.
   const before = vault.version;
   const once = pass();
-  return vault.version === before ? once : pass();
+  const redacted = vault.version === before ? once : pass();
+  return { ...redacted, messages: noteRelatedNames(redacted.messages, vault) };
+}
+
+/** Where a message's text comes from, for `detectorsFor`. */
+export function sourceOf(
+  message: Message,
+  toolSources: ReadonlyMap<string, TextSource>,
+): TextSource | undefined {
+  if (message.role === "assistant") return "web";
+  return message.role === "toolResult" ? toolSources.get(message.toolName) : undefined;
 }
 
 function redactMessage(message: Message, redact: Text, past: boolean): Message {

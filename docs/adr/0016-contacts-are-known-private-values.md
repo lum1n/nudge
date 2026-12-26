@@ -22,3 +22,5 @@ What this doesn't do:
 - Nothing in the address books changes; adding or editing contacts is left for later.
 
 Amends ADR 15 for the address books' people.
+
+Amended by ADR 32: players' display names are hidden too, so contacts no longer leave them readable, and first names and street addresses are hidden by the built-in rules.

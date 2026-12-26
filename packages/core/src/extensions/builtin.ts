@@ -14,6 +14,7 @@ import { createMemoryTools, memorySection } from "../memory/memory.ts";
 import type { Nudges } from "../nudges/nudges.ts";
 import { NudgeTimer } from "../nudges/timer-task.ts";
 import { createNudgeTools } from "../nudges/tools.ts";
+import { createHiddenTools, type HiddenToolOptions } from "../privacy/hidden-tools.ts";
 import type { Turn } from "../privacy/turn.ts";
 import { UNTRUSTED_RULE } from "../privacy/untrusted.ts";
 import type { UiPresses } from "../ui/presses.ts";
@@ -36,6 +37,8 @@ export type BuiltinOptions = {
   readonly describe?: (extension: string) => string | undefined;
   /** Whether the vault can still put a placeholder's value back, looked up at render time. */
   readonly known: (placeholder: string) => boolean;
+  /** For the tools that work with hidden values; without them, there are none. */
+  readonly hidden?: Pick<HiddenToolOptions, "hide" | "placeholder">;
   /** How much it says; default "concise". */
   readonly style?: Style;
   /** How much it decides itself; default "balanced". */
@@ -98,13 +101,21 @@ export function createBuiltinExtension(options: BuiltinOptions): Extension {
       ...createNudgeTools(options),
       ...createMemoryTools(options.now, options.changed),
       ...createUiTools(options.ui),
+      ...(options.hidden === undefined
+        ? []
+        : createHiddenTools({ ...options.hidden, timeZone: options.timeZone, now: options.now })),
     ],
     sections: [
       section(
         "identity",
         () =>
           `You are ${options.displayName}, a personal assistant. ` +
-          `Several people may share a conversation; each message starts with the name of who wrote it and the time they sent it.`,
+          `Several people may share a conversation; each message starts with the name of who wrote it and the time they sent it.\n` +
+          "Names, addresses and other personal values reach you as placeholders: a kind and a number " +
+          "in brackets, such as ⟦NAME…⟧ or ⟦ADDRESS…⟧. The same placeholder is always the same value. Use them exactly as they are, in " +
+          "answers and tool calls: people and tools get the real value. Don't mention placeholders, " +
+          "calculate with them or guess what is behind them: the age and sort_names tools can. A [Names: …] line after a message is Nudge's: it tells which first " +
+          "and family names belong to which whole names.",
         { tag: false },
       ),
       // Static, so they come before what changes, for prompt caching.

@@ -55,7 +55,9 @@ export async function redactHistory(
         changed.length = 0;
         for (const row of rows) {
           const record = JSON.parse(row.record) as EntryJson;
-          const redacted = JSON.stringify(redactEntry(record, (text) => nudge.redact(text)));
+          const redacted = JSON.stringify(
+            redactEntry(record, (text, from) => nudge.redact(text, from)),
+          );
           if (redacted !== row.record) changed.push({ id: row.id, record: redacted });
         }
         if (nudge.vaultVersion === before) break;
@@ -86,9 +88,9 @@ export async function redactHistory(
 /**
  * Goes up when the detectors find more, so history stored before is rewritten once: 2 added
  * places, organisations, hosts, user names, plates and the rest (ADR 22), and drops thinking that
- * held values.
+ * held values; 3 hides them by default, places aside (ADR 32).
  */
-export const REDACTION_VERSION = 2;
+export const REDACTION_VERSION = 3;
 
 /**
  * Rewrites an assistant's history with today's detectors when it was stored under older ones, so
@@ -122,7 +124,10 @@ type EntryJson = {
   [key: string]: unknown;
 };
 
-function redactEntry(record: EntryJson, redact: (text: string) => string): EntryJson {
+function redactEntry(
+  record: EntryJson,
+  redact: (text: string, from?: Message) => string,
+): EntryJson {
   const fields = TEXT_FIELDS[record.kind ?? ""] ?? [];
   const data =
     record.data === undefined || fields.length === 0
@@ -130,7 +135,7 @@ function redactEntry(record: EntryJson, redact: (text: string) => string): Entry
       : Object.fromEntries(
           Object.entries(record.data).map(([key, value]) => [
             key,
-            fields.includes(key) ? mapStrings(value, redact) : value,
+            fields.includes(key) ? mapStrings(value, (text) => redact(text)) : value,
           ]),
         );
   return {
@@ -144,60 +149,63 @@ function redactEntry(record: EntryJson, redact: (text: string) => string): Entry
  * The same walk as requests get (`redactContext`): text, tool calls and results. Thinking that
  * held a value is stored redacted and loses its signature, so it is never replayed to a provider.
  */
-function redactMessages(messages: Message[], redact: (text: string) => string): Message[] {
+function redactMessages(
+  messages: Message[],
+  redactFrom: (text: string, from?: Message) => string,
+): Message[] {
+  return messages.map((message) => redactMessage(message, (text) => redactFrom(text, message)));
+}
+
+function redactMessage(message: Message, redact: (text: string) => string): Message {
   const text = <T extends { type: string }>(blocks: readonly T[]): T[] =>
     blocks.map((block) =>
       block.type === "text"
         ? { ...block, text: redact((block as unknown as { text: string }).text) }
         : block,
     );
-  return messages.map((message): Message => {
-    switch (message.role) {
-      case "system":
-        return {
-          ...message,
-          content:
-            typeof message.content === "string" ? redact(message.content) : text(message.content),
-          ...(message.sections === undefined
-            ? {}
-            : {
-                sections: Object.fromEntries(
-                  Object.entries(message.sections).map(([key, value]) => [
-                    key,
-                    value === null ? null : redact(value),
-                  ]),
-                ),
-              }),
-        };
-      case "user":
-        return {
-          ...message,
-          content:
-            typeof message.content === "string" ? redact(message.content) : text(message.content),
-        };
-      case "assistant":
-        return {
-          ...message,
-          content: message.content.map((block) =>
-            block.type === "text"
-              ? { ...block, text: redact(block.text) }
-              : block.type === "toolCall"
-                ? { ...block, arguments: mapStrings(block.arguments, redact) }
-                : block.type === "thinking" && !block.redacted
-                  ? redactThinking(block, redact)
-                  : block,
-          ),
-        };
-      case "toolResult":
-        return {
-          ...message,
-          content: text(message.content),
-          ...(message.details === undefined
-            ? {}
-            : { details: mapStrings(message.details, redact) }),
-        } as Message;
-    }
-  });
+  switch (message.role) {
+    case "system":
+      return {
+        ...message,
+        content:
+          typeof message.content === "string" ? redact(message.content) : text(message.content),
+        ...(message.sections === undefined
+          ? {}
+          : {
+              sections: Object.fromEntries(
+                Object.entries(message.sections).map(([key, value]) => [
+                  key,
+                  value === null ? null : redact(value),
+                ]),
+              ),
+            }),
+      };
+    case "user":
+      return {
+        ...message,
+        content:
+          typeof message.content === "string" ? redact(message.content) : text(message.content),
+      };
+    case "assistant":
+      return {
+        ...message,
+        content: message.content.map((block) =>
+          block.type === "text"
+            ? { ...block, text: redact(block.text) }
+            : block.type === "toolCall"
+              ? { ...block, arguments: mapStrings(block.arguments, redact) }
+              : block.type === "thinking" && !block.redacted
+                ? redactThinking(block, redact)
+                : block,
+        ),
+      };
+    case "toolResult":
+      return {
+        ...message,
+        content: text(message.content),
+        ...(message.details === undefined ? {} : { details: mapStrings(message.details, redact) }),
+      } as Message;
+  }
 }
 
 function redactThinking<T extends { thinking: string; thinkingSignature?: string }>(

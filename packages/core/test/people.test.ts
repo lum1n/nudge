@@ -40,10 +40,29 @@ describe("names", () => {
 });
 
 describe("addresses", () => {
-  it("finds street addresses with postal code and town when they follow", () => {
+  it.each([
+    ["flytta til Granåsen 22, 2080 Eidsvoll", ["Granåsen 22"]],
+    ["Taxi: Gamle Kongevei 5, 1929 Auli", ["Gamle Kongevei 5"]],
+    ["Her flat is at 14 Harcourt Street, Dublin", ["14 Harcourt Street"]],
+    ["Dec 24, 2026 Oslo. Uke 8, 2004 Lillestrøm. Linje 12, 2013 Skjetten", []],
+    ["Section 12, 2024 Report", []],
+  ])("finds the addresses in %j", (text, addresses) => {
+    expect(found(addressDetector, text)).toEqual(addresses);
+  });
+
+  it.each([
+    ["Zubair Chaudhry, zubair.chaudhry@example.com", ["Zubair Chaudhry"]],
+    ["From: João Ferreira <joao@example.com>", ["João Ferreira"]],
+    ["Elkjøp Nordic <nyhetsbrev@example.com>", []],
+    ["Se Finn.no og finn.no", []],
+  ])("finds the names in %j", (text, names) => {
+    expect(found(nameDetector(), text)).toEqual(names);
+  });
+
+  it("finds street addresses without the postcode and town after them", () => {
     expect(
       found(addressDetector, "Jeg bor i Storgata 5B, 0151 Oslo. Hytta er i Fjellveien 12."),
-    ).toEqual(["Storgata 5B, 0151 Oslo", "Fjellveien 12"]);
+    ).toEqual(["Storgata 5B", "Fjellveien 12"]);
     expect(found(addressDetector, "Kontoret er i Kong Oscars gate 4 i Bergen.")).toEqual([
       "Kong Oscars gate 4",
     ]);

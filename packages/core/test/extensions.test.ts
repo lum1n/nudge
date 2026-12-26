@@ -383,14 +383,14 @@ describe("extensions", () => {
     });
     const { options, last } = setup({ extensions: [contacts] });
     const nudge = await createNudge(options, context);
-    expect(await host!.protect("Storgata 1", "ADDRESS")).toBe("⟦ADDRESS1⟧");
-    await say(nudge, "I live in Storgata 1.");
-    expect(last()).toContain("I live in ⟦ADDRESS1⟧.");
+    expect(await host!.protect("Blue Lagoon", "PLACE")).toBe("⟦PLACE1⟧");
+    await say(nudge, "I live by Blue Lagoon.");
+    expect(last()).toContain("I live by ⟦PLACE1⟧.");
     // Released, it is readable again, also where the model read it before.
-    expect(await host!.release("Storgata 1")).toBe(true);
-    expect(await host!.release("Storgata 1")).toBe(false);
+    expect(await host!.release("Blue Lagoon")).toBe(true);
+    expect(await host!.release("Blue Lagoon")).toBe(false);
     await say(nudge, "Still there.");
-    expect(last()).toContain("I live in Storgata 1.");
+    expect(last()).toContain("I live by Blue Lagoon.");
     await nudge.close(context);
   });
 
@@ -791,13 +791,15 @@ describe("memory", () => {
     await send(annsRoom.id, "My sister is Eli");
     expect(outputs).toEqual(["Remembered m1.", "Remembered m2."]);
     await send(annsRoom.id, "What do you know?");
-    expect(current(requests.at(-1)).prompt).toContain("- m1: Ann is vegetarian");
+    expect(current(requests.at(-1)).prompt).toMatch(/- m1: ⟦NAME\d+⟧ is vegetarian/);
     await send(LOBBY, "What do you know?");
     expect(JSON.stringify(requests.at(-1))).not.toContain("vegetarian");
 
-    expect(await nudge.memory.list(annsRoom.id, context)).toMatchObject([
-      { id: "m1", text: "Ann is vegetarian" },
-      { id: "m2", text: "Ann's sister is called Eli" },
+    // Stored as the model sees it; people see the names.
+    const facts = await nudge.memory.list(annsRoom.id, context);
+    expect(facts.map(({ id, text }) => [id, nudge.showTo(ann.id, text)])).toEqual([
+      ["m1", "Ann is vegetarian"],
+      ["m2", "Ann's sister is called Eli"],
     ]);
     // Another room's ids do not exist from the lobby.
     faux.setResponses([call("forget", { id: "m1" }), done, call("forget", { id: "m1" }), done]);

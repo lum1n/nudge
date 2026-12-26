@@ -329,7 +329,7 @@ describe("players and rooms", () => {
     await nudge.close(context);
   });
 
-  it("tells the model who is in the room, by name", async () => {
+  it("tells the model who is in the room, by placeholder", async () => {
     const { faux, options, answer, requests } = setup(":memory:");
     faux.setResponses([answer("Hello both."), answer("Hi Ann.")]);
     const nudge = await createNudge(options, context);
@@ -342,11 +342,11 @@ describe("players and rooms", () => {
     await (await nudge.submit("personal-ann", { text: "hi", author }, context)).wait(context);
     await nudge.close(context);
 
-    const [shared, personal] = requests.map((request) => JSON.stringify(request));
-    // Display names are readable to the model (ADR 15).
-    expect(shared).toContain("People who can read this conversation: Ann, Bo.");
-    expect(personal).toContain("This is Ann's personal conversation");
-    expect(shared).not.toContain("⟦NAME");
+    const [shared = "", personal = ""] = requests.map((request) => JSON.stringify(request));
+    // The model tells people apart without knowing their names (ADR 32).
+    expect(shared).toContain("People who can read this conversation: ⟦NAME1⟧, ⟦NAME2⟧.");
+    expect(personal).toContain("This is ⟦NAME1⟧'s personal conversation");
+    expect(shared + personal).not.toMatch(/\bAnn\b|\bBo\b/);
   });
 
   it("keeps a profile per player, and tells the model their time zones and languages", async () => {
@@ -392,10 +392,8 @@ describe("players and rooms", () => {
     await (await nudge.submit("trip", { text: "hei", author }, context)).wait(context);
     await nudge.close(context);
     const [request] = requests.map((request) => JSON.stringify(request));
-    expect(request).toContain(
-      "Anna: time zone Europe/Oslo, speaks Norwegian Bokmål (Norway).\\n" +
-        "Bo: time zone America/New_York.\\n" +
-        "Answer each person in their language.",
+    expect(request).toMatch(
+      /⟦NAME\d+⟧: time zone Europe\/Oslo, speaks Norwegian Bokmål \(Norway\)\.\\n⟦NAME\d+⟧: time zone America\/New_York\.\\nAnswer each person in their language\./,
     );
   });
 

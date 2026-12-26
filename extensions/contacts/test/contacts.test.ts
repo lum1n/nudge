@@ -97,12 +97,12 @@ describe("known contacts", () => {
 
   it("hides whole names, the contacts' addresses and numbers however they are written", () => {
     const known = new KnownContacts();
-    known.set(parseVCards(CARDS), { names: true, readable: new Set(["kari nordmann"]) });
+    known.set(parseVCards(CARDS), { names: true });
     expect(
       spans(
         known,
         "Ring Ingrid  Hansen på 91234567 eller +47 91 23 45 67, mail ingrid@EXAMPLE.no. " +
-          "Mom: 07700 900123. Ingrid alone, Kari Nordmann and Rørlegger Berg AS stay; " +
+          "Mom: 07700 900123. Ingrid alone and Rørlegger Berg AS stay; " +
           "so do 591234567 and 2026-10-22 18:00.",
       ),
     ).toEqual([
@@ -121,7 +121,7 @@ describe("known contacts", () => {
 
   it("leaves names readable when told to", () => {
     const known = new KnownContacts();
-    known.set(parseVCards(CARDS), { names: false, readable: new Set() });
+    known.set(parseVCards(CARDS), { names: false });
     expect(spans(known, "Ingrid Hansen, ingrid@example.no")).toEqual([
       ["EMAIL", "ingrid@example.no"],
     ]);
@@ -208,7 +208,7 @@ describe("contacts_search", () => {
     await say("Send the photos to grandma");
     const output = textOf(requests.at(-1)!.messages.findLast((m) => m.role === "toolResult")!);
     expect(output).toMatch(
-      /^⟦NAME\d+⟧ \(Mormor, Grandma\)\n {2}e-mail: ⟦EMAIL\d+⟧ \(home\)\n {2}phone: ⟦PHONE\d+⟧ \(cell\)\n {2}address: Storgata 1, 0155 Oslo, Norge \(home\)\n {2}birthday: 1950-03-04$/,
+      /^⟦NAME\d+⟧ \(Mormor, Grandma\)\n {2}e-mail: ⟦EMAIL\d+⟧ \(home\)\n {2}phone: ⟦PHONE\d+⟧ \(cell\)\n {2}address: ⟦ADDRESS\d+⟧, ⟦POSTCODE\d+⟧ Oslo, Norge \(home\)\n {2}birthday: ⟦BIRTHYEAR\d+⟧-03-04$/,
     );
     // What people say later is hidden too, also a number the built-in detectors leave alone.
     await say("Ingrid Hansen has a new number, 91234567");
@@ -217,14 +217,12 @@ describe("contacts_search", () => {
     expect(all).not.toContain("ingrid@example.no");
     expect(all).not.toContain("91234567");
     expect(all).not.toContain("912 34 567");
-    // A player who joins later, named as a contact is, gets their name back readable, also in
-    // what the model saw before.
+    // So is a player's own name, whoever's address book it is in.
     await nudge.players.ensure("owner", "Kari Nordmann", context);
     await say("Kari Nordmann here");
-    await say("Hello again");
     const last = requests.at(-1)!.messages.map(textOf).join("\n");
-    expect(last).toContain("Kari Nordmann (");
-    expect(last).toContain("Kari Nordmann here");
+    expect(last).toMatch(/⟦NAME\d+⟧ \(.*⟦NAME\d+⟧ here/);
+    expect(last).not.toContain("Nordmann");
     expect(last).not.toContain("Ingrid Hansen");
   });
 

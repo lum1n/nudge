@@ -128,7 +128,9 @@ describe("peers", { timeout: 30_000 }, () => {
       seen.push(structuredClone(request));
       const last = request.messages.findLast((m) => m.role !== "system");
       if (last?.role === "toolResult") return fauxAssistantMessage([fauxText(textOf(last))]);
-      return script(request, textOf(request.messages.findLast((m) => m.role === "user")));
+      // The script reads names as people do; the model itself gets placeholders.
+      const asked = textOf(request.messages.findLast((m) => m.role === "user"));
+      return script(request, nudge.showTo(undefined, asked));
     };
     faux.setResponses(Array.from({ length: 300 }, () => answer));
     const models = createModels();

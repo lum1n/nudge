@@ -61,10 +61,14 @@ import { Memory, purgeRoomMemory } from "./memory/memory.ts";
 import { Nudges } from "./nudges/nudges.ts";
 import { RedactingModels, type RedactionOptions } from "./models/redacting-models.ts";
 import {
+  allowing,
   builtinDetectors,
+  detectorsFor,
   type PiiDetector,
   quasiIdentifierDetectors,
+  type TextSource,
 } from "./privacy/detectors.ts";
+import { hiddenInAnyCase, isAgentName, nameParts } from "./privacy/people.ts";
 import type { DeepDetector } from "./privacy/deep/detector.ts";
 import {
   DeepScanner,
@@ -73,11 +77,11 @@ import {
   MAX_SEEN,
   textsToScan,
 } from "./privacy/deep/scanner.ts";
-import { mapStrings, redactContext } from "./privacy/redact.ts";
+import { mapStrings, redactContext, sourceOf } from "./privacy/redact.ts";
 import { type ToolValues, withToolValues } from "./privacy/tool-values.ts";
 import { type Owner, turnOf } from "./privacy/turn.ts";
 import { UiPresses } from "./ui/presses.ts";
-import { PLACEHOLDER, Vault, type VaultEntry } from "./privacy/vault.ts";
+import { PLACEHOLDER, Vault, type VaultEntry, vaultKey } from "./privacy/vault.ts";
 import { READABLE_VERSION, VaultDoc } from "./privacy/vault-doc.ts";
 import { openDatabaseStorage } from "./encrypted-storage.ts";
 import { forgetEndedTasks } from "./ended-tasks.ts";
@@ -97,11 +101,11 @@ export type PrivacyOptions = {
    */
   readonly deep?: DeepDetector;
   /**
-   * Default "off": names, places and organisations are readable (ADR 15). "required" refuses
+   * Default "off": only the rules run, and places are readable (ADR 32). "required" refuses
    * requests while `deep` can't run.
    */
   readonly deepMode?: DeepMode;
-  /** Words the local model never hides, such as a shop's name it keeps taking for a person. */
+  /** Words never taken for a name, host or the like, such as a shop it keeps taking for a person. */
   readonly allow?: readonly string[];
 };
 
@@ -204,6 +208,7 @@ type Parts = {
   readonly detectors: readonly PiiDetector[];
   readonly installed: readonly SetUpExtension[];
   readonly broken: readonly BrokenExtension[];
+  readonly allow: ReadonlySet<string>;
   readonly scanner: DeepScanner | undefined;
   readonly report: (error: unknown) => void;
   readonly events: RoomEvents;
@@ -253,6 +258,8 @@ export class Nudge {
   /** Left out at open, or at a reload that leaves out broken ones, because their setup threw. */
   private broken: readonly BrokenExtension[];
   private readonly scanner: DeepScanner | undefined;
+  /** What is never hidden as a name, place or the like: `privacy.allow` and the assistant's name. */
+  private readonly allow: ReadonlySet<string>;
   private readonly report: (error: unknown) => void;
 
   /** Tools whose results the local model leaves to the rules; see `ExtensionParts.publicTools`. */
@@ -264,7 +271,7 @@ export class Nudge {
   private get toolValues(): ToolValues {
     return {
       turn: (id, context) => turnOf(this.harness, id, context),
-      redact: (text) => this.redact(text),
+      redact: (text, tool) => this.redactAs(text, toolSourcesOf(this.installed).get(tool)),
       rehydrate: (viewer, text) => this.models.vault.rehydrateFor(viewer, text),
       models: (viewer) => this.models.withValues(viewer),
     };
@@ -293,6 +300,7 @@ export class Nudge {
           "messages" in input ? textsToScan(input, this.publicTools()) : input,
           this.models.vault,
         );
+    this.models.toolSources = () => toolSourcesOf(this.installed);
     this.events = parts.events;
     this.spending = parts.spending;
     this.timeZone = parts.timeZone;
@@ -308,7 +316,11 @@ export class Nudge {
         })
         .catch(this.report);
     });
-    this.players = new Players(harness, now);
+    this.allow = parts.allow;
+    this.players = new Players(harness, now, async (name) => {
+      this.hideName(name);
+      await this.models.flush();
+    });
     const changed = (change: Change) => this.changes.emit(change);
     this.profiles = new Profiles(
       harness,
@@ -321,13 +333,6 @@ export class Nudge {
       this.players,
       {
         protect: (value, kind, owner) => this.protect(value, kind, { owner }),
-        readable: async (value, kind) => {
-          const vault = this.models.vault;
-          const placeholder = vault.protect(value, kind);
-          vault.release(placeholder);
-          await this.models.flush();
-          return placeholder;
-        },
         forget: async (placeholder) => {
           await this.forgetValue(placeholder);
         },
@@ -357,7 +362,8 @@ export class Nudge {
         this.installed.find((installed) => installed.extension.name === extension)?.approvals[kind],
       changed,
       (viewer, text) => this.models.vault.rehydrateFor(viewer, text),
-      (text) => this.redact(text),
+      // Written from what the model asked for, so as its answers are.
+      (text) => this.redactAs(text, "web"),
       (playerId, context) => this.players.isAdmin(playerId, context),
       (extension, kind) =>
         this.installed.find((installed) => installed.extension.name === extension)?.denials?.[kind],
@@ -391,7 +397,10 @@ export class Nudge {
     const turn = (id: ConversationId, context: Context) => turnOf(whenOpen().harness, id, context);
     const values: ToolValues = {
       turn,
-      redact: (text) => whenOpen().redact(text),
+      redact: (text, tool) => {
+        const nudge = whenOpen();
+        return nudge.redactAs(text, toolSourcesOf(nudge.installed).get(tool));
+      },
       rehydrate: (viewer, text) => whenOpen().models.vault.rehydrateFor(viewer, text),
       models: (viewer) => whenOpen().models.withValues(viewer),
     };
@@ -412,6 +421,10 @@ export class Nudge {
           known: (placeholder) => {
             const entry = whenOpen().models.vault.get(placeholder);
             return entry !== undefined && !entry.forgotten;
+          },
+          hidden: {
+            hide: (value, kind) => whenOpen().models.vault.protect(value, kind, undefined, "here"),
+            placeholder: (value) => whenOpen().models.vault.placeholderOf(value) ?? value,
           },
         }),
         values,
@@ -458,9 +471,10 @@ export class Nudge {
     const deepMode = options.privacy?.deepMode ?? "off";
     const deep = deepMode === "off" ? undefined : options.privacy?.deep;
     // Turning the local model on asks for what ADR 22 hid, the rules for it included.
+    const allow = [displayName, ...(options.privacy?.allow ?? [])];
     const detectors =
       options.privacy?.detectors ??
-      (deep === undefined ? builtinDetectors : quasiIdentifierDetectors);
+      allowing(deep === undefined ? builtinDetectors : quasiIdentifierDetectors, allow);
     const models = new RedactingModels(options.models, {
       detectors: withExtensionDetectors(detectors, installed),
       onRequest: options.privacy?.onRequest,
@@ -525,7 +539,7 @@ export class Nudge {
           : new DeepScanner({
               detector: deep,
               mode: deepMode,
-              allow: [displayName, ...(options.privacy?.allow ?? [])],
+              allow,
               seen: await harness.snapshot(DeepSeenDoc, context),
               save: (model, keys) =>
                 harness.commit(async (tx) => {
@@ -559,6 +573,7 @@ export class Nudge {
         installed,
         broken,
         scanner,
+        allow: new Set(allow.map(vaultKey)),
         report,
         events,
         spending,
@@ -566,6 +581,9 @@ export class Nudge {
       });
       await nudge.rooms.adoptLobby(lobby.id, context);
       const directory = await harness.snapshot(DirectoryDoc, context);
+      for (const { displayName } of Object.values(directory?.players ?? {}))
+        nudge.hideName(displayName);
+      await models.flush();
       const conversationIds = [
         ...Object.values(directory?.rooms ?? {}).map((room) => room.conversationId),
         ...Object.keys(directory?.sides ?? {}).map(Number),
@@ -939,6 +957,8 @@ export class Nudge {
     const vault = this.models.vault;
     const before = vault.version;
     const owner = draft.private === true ? draft.author?.playerId : undefined;
+    // A host may pass on messages from people who are no players, such as a chat bridge's.
+    if (draft.author !== undefined) this.hideName(draft.author.displayName);
     // What the local model finds now is the author's when private. Without it the message is
     // still stored; the request it leads to waits for the model, or is refused.
     await this.scanner?.protectIn([draft.text], vault, {
@@ -1086,7 +1106,7 @@ export class Nudge {
   }
 
   /**
-   * Makes a hidden value readable again, as names are (ADR 15): text no longer has it replaced,
+   * Makes a hidden value readable again (ADR 15) until a detector finds it once more: text no longer has it replaced,
    * and where its placeholder is stored, the model reads the value. A value someone owns stays
    * hidden. False when there was nothing to release.
    */
@@ -1192,12 +1212,18 @@ export class Nudge {
       { messages: [...view.messages] },
       this.models.vault,
       this.models.detectors,
+      undefined,
+      toolSourcesOf(this.installed),
     );
     const asSent = new Map(view.messages.map((message, i) => [message, sent.messages[i]!]));
-    const shown = (message: Message) => ({
-      role: message.role,
-      text: this.redact(messageText(asSent.get(message) ?? message)),
-    });
+    // What is sent is shown as it is, so anything redaction missed can be seen here.
+    const shown = (message: Message) => {
+      const same = asSent.get(message);
+      return {
+        role: message.role,
+        text: same === undefined ? this.redact(messageText(message), message) : messageText(same),
+      };
+    };
     if (viewer === undefined) return view.messages.map(shown);
     const out: ModelViewMessage[] = [];
     let owner: Owner | undefined;
@@ -1208,7 +1234,8 @@ export class Nudge {
       else if (messages.length > 0)
         out.push({
           role: messages[0]!.role,
-          text: this.redact(`(Private to ${owner.displayName}.)`),
+          // Ours, not sent: everyone in the room sees who wrote it.
+          text: `(Private to ${owner.displayName}.)`,
         });
     });
     return out;
@@ -1220,8 +1247,26 @@ export class Nudge {
   }
 
   /** What the model would see for `text`: personal values replaced by placeholders. */
-  redact(text: string): string {
-    return this.models.vault.redact(text, this.models.detectors);
+  redact(text: string, from?: Message): string {
+    const source = from === undefined ? undefined : sourceOf(from, toolSourcesOf(this.installed));
+    return this.redactAs(text, source);
+  }
+
+  private redactAs(text: string, source: TextSource | undefined): string {
+    const { vault, detectors } = this.models;
+    return vault.redact(text, detectorsFor(detectors, source));
+  }
+
+  /**
+   * Keeps a player's name from the model: whole, and its given and family names. A word that may
+   * not be a name ("Bo") only as written. One forgotten on purpose stays forgotten.
+   */
+  private hideName(displayName: string): void {
+    if (isAgentName(displayName)) return;
+    const vault = this.models.vault;
+    for (const part of nameParts(displayName))
+      if (!vault.forgot(part) && !this.allow.has(vaultKey(part)))
+        vault.protect(part, "NAME", undefined, hiddenInAnyCase(part) ? undefined : "written");
   }
 
   async attach(roomId: string, context: Context): Promise<AgentEventStream> {
@@ -1462,7 +1507,20 @@ function publicToolsOf(installed: readonly SetUpExtension[]): Set<string> {
   return new Set(installed.flatMap(({ publicTools }) => publicTools ?? []));
 }
 
-/** Kinds that are no longer hidden unless someone owns the value (ADR 15). */
+/** Where the results of tools that read the web come from, by name. */
+function toolSourcesOf(installed: readonly SetUpExtension[]): Map<string, TextSource> {
+  const sources = new Map<string, TextSource>();
+  for (const { publicTools = [], webTools = [] } of installed) {
+    for (const name of webTools) sources.set(name, "web");
+    for (const name of publicTools) sources.set(name, "public");
+  }
+  return sources;
+}
+
+/**
+ * Kinds released once from vaults from before ADR 15, which hid too much. What the detectors find
+ * now is hidden again under its old placeholder (ADR 32).
+ */
 const READABLE_KINDS = new Set([
   "NAME",
   "PLACE",

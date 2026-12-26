@@ -7,7 +7,10 @@ const PUBLIC_EXTRA = [
   "atb.no",
   "banenor.no",
   "bankid.no",
+  "entur.io",
   "entur.no",
+  "entur.org",
+  "exe.dev",
   "flytoget.no",
   "kartverket.no",
   "kolumbus.no",
@@ -24,11 +27,11 @@ const tlds = new Set(TLDS);
 const suffixes = new Set(PUBLIC_SUFFIXES);
 const wellKnown = new Set([...WELL_KNOWN_DOMAINS, ...PUBLIC_EXTRA]);
 /**
- * Top-level domains that are also file extensions or field names in code (`README.md`,
- * `index.ts`, `item.id`): these count as a host only after a scheme or before a path.
+ * Top-level domains that are also file extensions or field names in code or end an abbreviation (`README.md`,
+ * `index.ts`, `item.id`, `reg.nr`): these count as a host only after a scheme or before a path.
  */
 const CODE_TLDS = new Set(
-  "ai as at by cc cs do go id in is it md ml mov pl pm ps py rs sc sh so tf to ts zip app".split(
+  "ai as at by cc cs do go id in is it md ml mov nr pl pm ps py rs sc sh so tf to ts zip app".split(
     " ",
   ),
 );

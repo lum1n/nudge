@@ -8,6 +8,13 @@ import { isPublicName } from "./public-names.ts";
  */
 export const READABLE_PLACES: readonly string[] = ["Oslo", "Bergen", "Trondheim", "Stavanger"];
 
+const placeNames = new Set(NORWEGIAN_PLACES.map((name) => name.toLowerCase()));
+
+/** Whether `value` is the name of a Norwegian kommune, tettsted or rail station. */
+export function isNorwegianPlace(value: string): boolean {
+  return placeNames.has(value.trim().toLowerCase());
+}
+
 /** Words before a place: "i Sørumsand", "fra Ski", "near Moss". */
 const LOCATIVE =
   /(?:^|[^\p{L}])(?:i|på|fra|til|ved|mot|nær|utenfor|gjennom|via|forbi|in|at|from|to|near|outside|via)\s+$/iu;
@@ -82,6 +89,8 @@ export const orgDetector: PiiDetector = {
     const spans: Span[] = [];
     for (const match of text.matchAll(ORG_BEFORE_TYPE)) {
       const words = match[1]!.split(/[ \t]+/);
+      // "CREATE TABLE AS" is SQL.
+      if (/\sAS$/u.test(match[0]) && match[1] === match[1]!.toUpperCase()) continue;
       // Drop leading words that start a phrase: "Den Skogkanten barnehage" → "Skogkanten".
       let skip = 0;
       while (skip < words.length && NOT_NAMES.has(words[skip]!.toLowerCase())) skip++;
