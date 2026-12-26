@@ -31,8 +31,8 @@ export class KeyMatcher {
     });
   }
 
-  /** `text` with each match, leftmost first, replaced by what `change` makes of it. */
-  replace(text: string, change: (match: string) => string): string {
+  /** `text` with each match, leftmost first, replaced by what `change` makes of it and its start. */
+  replace(text: string, change: (match: string, start: number) => string): string {
     let result = "";
     let last = 0;
     for (let i = 0; i < text.length;) {
@@ -41,7 +41,7 @@ export class KeyMatcher {
         i += text.codePointAt(i)! > 0xffff ? 2 : 1;
         continue;
       }
-      result += text.slice(last, i) + change(match);
+      result += text.slice(last, i) + change(match, i);
       i += match.length;
       last = i;
     }
