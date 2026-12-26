@@ -884,6 +884,34 @@ describe("matching what the vault knows", () => {
   });
 });
 
+describe("names of people in a room", () => {
+  const open = (options: Partial<Parameters<typeof createNudge>[0]> = {}) =>
+    createNudge(
+      {
+        database: ":memory:",
+        models: createModels(),
+        model: { provider: "none", modelId: "none" },
+        ...options,
+      },
+      context,
+    );
+
+  it("are hidden after a rename, the old one too", async () => {
+    const nudge = await open();
+    const { player } = await nudge.players.invite("Xylia Qvam", context);
+    await nudge.players.rename(player.id, "Zorblat Qvam", context);
+    expect(nudge.redact("Xylia, Zorblat")).toMatch(/^⟦NAME\d+⟧, ⟦NAME\d+⟧$/);
+    await nudge.close(context);
+  });
+
+  it("stay readable where they are allowed, or are the assistant's", async () => {
+    const nudge = await open({ displayName: "Emma", privacy: { allow: ["Theo"] } });
+    await nudge.players.invite("Theo", context);
+    expect(nudge.redact("Emma, Theo og Nora")).toBe("Emma, Theo og ⟦NAME1⟧");
+    await nudge.close(context);
+  });
+});
+
 describe("thinking", () => {
   const assistant = (thinking: string, signature?: string) => ({
     role: "assistant" as const,

@@ -48,6 +48,13 @@ describe("the logger", () => {
     expect("route" in line).toBe(false);
   });
 
+  it("keeps names and hosts, which a log on one's own server needs", () => {
+    const lines: string[] = [];
+    const log = createLogger({ write: (line) => lines.push(line), now: clock });
+    log.error("No route to hass.kjeks.dev for Emma, a@b.no");
+    expect(lines[0]).toContain("No route to hass.kjeks.dev for Emma, [EMAIL]");
+  });
+
   it("scrubs keys, tokens and emails from what it writes", () => {
     const lines: string[] = [];
     const log = createLogger({ format: "text", write: (line) => lines.push(line), now: clock });

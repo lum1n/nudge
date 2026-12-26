@@ -123,4 +123,45 @@ describe("model view", () => {
     expect(nudge.showTo(vegard.id, nudge.redact(said))).toBe(said);
     await nudge.close(context);
   });
+
+  it("hides people on web pages but not the sites' hosts, and authors who are no players", async () => {
+    const faux = fauxProvider();
+    const models = createModels();
+    models.setProvider(faux.provider);
+    const sent: Context[] = [];
+    const browse = defineTool({
+      name: "browse",
+      description: "Read a page",
+      parameters: Type.Object({}),
+      execute: async () => ({
+        output: [{ type: "text", text: "Emma Lund, smallpaper.no, emma@example.com" }],
+      }),
+    });
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("browse", {})], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Ok."),
+    ]);
+    const web = defineNudgeExtension({
+      name: "web",
+      version: "1",
+      setup: () => ({ tools: [browse], webTools: ["browse"] }),
+    });
+    const nudge = await createNudge(
+      {
+        database: ":memory:",
+        models,
+        model: { provider: faux.provider.id, modelId: faux.getModel().id },
+        extensions: [{ extension: web }],
+        privacy: { onRequest: (request) => void sent.push(structuredClone(request.context)) },
+      },
+      context,
+    );
+    // Passed on by a host, such as a chat bridge.
+    const author = { playerId: "bridge-1", displayName: "Xylia Qvam" };
+    await (await nudge.submit(LOBBY, { text: "Read it", author }, context)).wait(context);
+    const result = sent.at(-1)!.messages.findLast((m) => m.role === "toolResult")!;
+    expect(JSON.stringify(result.content)).toMatch(/⟦NAME\d+⟧, smallpaper\.no, ⟦EMAIL1⟧/);
+    expect(JSON.stringify(sent)).not.toMatch(/Emma|Lund|Xylia|Qvam/);
+    await nudge.close(context);
+  });
 });
