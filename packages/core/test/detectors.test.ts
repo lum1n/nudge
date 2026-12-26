@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { builtinDetectors, quasiIdentifierDetectors, Vault } from "../src/index.ts";
 import { domainDetector, ipDetector, usernameDetector } from "../src/privacy/hosts.ts";
-import { nameDetector } from "../src/privacy/people.ts";
+import { nameDetector, postcodeDetector } from "../src/privacy/people.ts";
 import { orgDetector, placeDetector } from "../src/privacy/places.ts";
 import {
   allowing,
   birthDateDetector,
+  birthYearDetector,
+  detectorsFor,
   cardDetector,
   phoneCueDetector,
   type PiiDetector,
@@ -232,5 +234,34 @@ describe("what every assistant hides (ADR 32)", () => {
   it("leaves what is allowed readable, but never what does harm on its own", () => {
     const detectors = allowing(builtinDetectors, ["Theo", "a@b.no"]);
     expect(new Vault().redact("Theo og Emma, a@b.no", detectors)).toBe("Theo og ⟦NAME1⟧, ⟦EMAIL1⟧");
+  });
+
+  it.each([
+    ["født 03.05.1958", ["1958"]],
+    ["født 3.5.58", ["58"]],
+    ["born 1958-05-03", ["1958"]],
+    ["Møte 03.05.2027", []],
+  ])("finds only the year of the birth date in %j", (text, years) => {
+    expect(found(birthYearDetector, text)).toEqual(years);
+  });
+
+  it("finds a postcode only between an address and its town", () => {
+    expect(found(postcodeDetector, "Storgata 5B, 0151 Oslo")).toEqual(["0151"]);
+    expect(found(postcodeDetector, "Storgata 5B, 2004 kroner. 0151 Oslo")).toEqual([]);
+  });
+
+  it("looks for people and hosts by where a text comes from, and for secrets everywhere", () => {
+    const text = "Emma, hass.kjeks.dev, a@b.no";
+    const from = (source?: "web" | "public") =>
+      new Vault().redact(text, detectorsFor(builtinDetectors, source));
+    expect(from()).toBe("⟦NAME1⟧, ⟦DOMAIN1⟧, ⟦EMAIL1⟧");
+    expect(from("web")).toBe("⟦NAME1⟧, hass.kjeks.dev, ⟦EMAIL1⟧");
+    expect(from("public")).toBe("Emma, hass.kjeks.dev, ⟦EMAIL1⟧");
+    // What the vault knows already is hidden there too.
+    const vault = new Vault();
+    vault.redact(text, builtinDetectors);
+    expect(vault.redact(text, detectorsFor(builtinDetectors, "public"))).toBe(
+      "⟦NAME1⟧, ⟦DOMAIN1⟧, ⟦EMAIL1⟧",
+    );
   });
 });

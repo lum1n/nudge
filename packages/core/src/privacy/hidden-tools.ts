@@ -83,7 +83,7 @@ export function createHiddenTools(options: HiddenToolOptions): ToolRegistration[
 }
 
 const MONTHS =
-  "jan feb mar apr mai jun jul aug sep okt nov des january february march april may june july august september october november december januar februar mars juni juli oktober desember".split(
+  "jan feb mar apr mai jun jul aug sep sept okt nov des january february march april may june july august september october november december januar februar mars juni juli oktober desember".split(
     " ",
   );
 const monthOf = (name: string) => {
