@@ -22,7 +22,7 @@ import {
 import { UsageError } from "../errors.ts";
 import { hostOptions } from "../host.ts";
 import { keyPath } from "./backup.ts";
-import { offeredProviders, slugOf } from "./setup-offer.ts";
+import { offeredModels, offeredProviders, slugOf } from "./setup-offer.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -73,7 +73,7 @@ export async function setup(configPath: string): Promise<void> {
         if (value === "") continue;
         process.stdout.write("Trying it… ");
         try {
-          await testProviderKey(provider.id, value);
+          await testProviderKey(provider.id, value, [], offeredModels(provider.id));
           console.log("it works.");
           key = { provider: provider.id, key: value };
           break;

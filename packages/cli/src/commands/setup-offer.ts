@@ -30,6 +30,11 @@ export function offeredProviders(): SetupProvider[] {
   });
 }
 
+/** The models offered for `provider`, to try a key with; none for one setup doesn't offer. */
+export function offeredModels(provider: string): readonly string[] {
+  return OFFERED.find((offered) => offered.id === provider)?.models ?? [];
+}
+
 /** Letters NFKD leaves whole, spelled the way they are in plain ASCII. */
 const SPELLED: Record<string, string> = {
   æ: "ae",

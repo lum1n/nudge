@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   Api,
   AssistantMessage,
@@ -115,6 +116,8 @@ export async function runDesktopAgent(options: DesktopAgentOptions): Promise<Des
     options.approved === undefined
       ? options.task
       : `${options.task}\n\nYou stopped earlier to ask the user to approve this action, and they approved it: ${options.approved}\nThe desktop is where you left it. Do exactly that action, once, then finish the task. Anything else that needs approval still needs desktop_confirm.`;
+  // One per task: providers route and cache on it, and OpenCode Go refuses requests without it.
+  const sessionId = randomUUID();
   const messages: Message[] = [{ role: "user", content: task, timestamp: now() }];
   // Lets the approved action through the harness's own checks, once.
   const approval: Approval = options.approvedStep ? { approved: options.approvedStep } : {};
@@ -145,6 +148,7 @@ export async function runDesktopAgent(options: DesktopAgentOptions): Promise<Des
       .streamSimple(options.model, context, {
         reasoning: options.reasoning ?? "low",
         maxTokens: 8_000,
+        sessionId,
         ...(options.signal ? { signal: options.signal } : {}),
       })
       .result();

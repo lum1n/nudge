@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -81,9 +82,11 @@ export async function doctor(options: DoctorOptions): Promise<boolean> {
   const ping = async (models: Models, label: string, provider: string, modelId: string) => {
     const model = models.getModel(provider, modelId);
     if (model === undefined) return;
-    const answer = await models.completeSimple(model, {
-      messages: [{ role: "user", content: "Reply with the word pong.", timestamp: Date.now() }],
-    });
+    const answer = await models.completeSimple(
+      model,
+      { messages: [{ role: "user", content: "Reply with the word pong.", timestamp: Date.now() }] },
+      { sessionId: randomUUID() },
+    );
     const failed = answer.stopReason === "error" || answer.stopReason === "aborted";
     check(!failed, `${label}: ping ${failed ? (answer.errorMessage ?? "failed") : "answered"}`);
   };

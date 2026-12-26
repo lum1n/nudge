@@ -44,7 +44,7 @@ import {
 import { renderUnicodeCompact } from "uqr";
 import { UsageError } from "../errors.ts";
 import { backupControl, keyPath, scheduleBackups } from "./backup.ts";
-import { offeredProviders } from "./setup-offer.ts";
+import { offeredModels, offeredProviders } from "./setup-offer.ts";
 import {
   hostLog,
   hostOptions,
@@ -214,7 +214,7 @@ export async function serve(options: ServeOptions): Promise<number> {
   });
   let stopBackups = config === undefined ? () => {} : scheduleBackups(configPath, config, say);
   const testKey = (provider: string, key: string) =>
-    testProviderKey(provider, key, config?.providers ?? []);
+    testProviderKey(provider, key, config?.providers ?? [], offeredModels(provider));
   const publicUrl = () => options.publicUrl ?? config?.server?.publicUrl;
   // Where the server's own Tailscale was, before Wired replaced it: its binaries and state.
   void rm(join(dirname(configPath), "server", "tailscale"), { recursive: true, force: true });
