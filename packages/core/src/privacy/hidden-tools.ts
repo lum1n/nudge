@@ -95,7 +95,7 @@ const monthOf = (name: string) => {
 
 /** A date as `2017-06-14`, `14.06.2017`, `14 June 2017` or `14. juni 2017`; the year may have two digits. */
 function parseDay(text: string, thisYear: number): Day | undefined {
-  const iso = /^\s*(\d{4}|\d{2})-(\d{1,2})-(\d{1,2})/u.exec(text);
+  const iso = /^\s*(\d{4}|\d{2})-(\d{1,2})-(\d{1,2})(?!\d)/u.exec(text);
   const numbers = /^\s*(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\s*$/u.exec(text);
   const words = /^\s*(\d{1,2})\.?\s+(\p{L}+)\.?,?\s+(\d{4}|\d{2})\s*$/u.exec(text);
   const [year, month, day] = iso

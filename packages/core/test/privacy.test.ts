@@ -93,6 +93,50 @@ describe("Vault", () => {
     expect(vault.redact("run dev", [])).toBe("run ⟦USERNAME1⟧");
   });
 
+  it("keeps a known value whole where a part of it is hidden only where found", () => {
+    const vault = new Vault();
+    vault.protectNamed("Storgata 5B, 0151 Oslo", "PLACE", "home", "ann");
+    vault.protect("Per Hansen, født 3. mai 1958", "PRIVATE", "ann");
+    const text = "Storgata 5B, 0151 Oslo. Per Hansen, født 3. mai 1958. Kirkeveien 12, 0368 Oslo";
+    const redacted = vault.redact(text, builtinDetectors);
+    expect(redacted).toBe("⟦PLACE:home⟧. ⟦PRIVATE1⟧. ⟦ADDRESS2⟧, ⟦POSTCODE1⟧ Oslo");
+    // So it stays its owner's alone.
+    expect(vault.showTo("bo", redacted)).toBe("⟦PLACE:home⟧. ⟦PRIVATE1⟧. Kirkeveien 12, 0368 Oslo");
+    expect(vault.showTo("ann", redacted)).toBe(text);
+  });
+
+  it("hides a player's name as written after a user name or released value like it", () => {
+    const found = new Vault();
+    expect(found.redact("ls /home/bo", builtinDetectors)).toBe("ls /home/⟦USERNAME1⟧");
+    const released = new Vault([
+      { value: "bo", kind: "USERNAME", placeholder: "⟦USERNAME1⟧", released: true },
+    ]);
+    for (const vault of [found, released]) {
+      vault.protect("Bo", "NAME", undefined, "written");
+      const text = "Bo vil bo her. Bos bil. ls /home/bo";
+      const redacted = "⟦NAME1⟧ vil bo her. ⟦NAME1⟧s bil. ls /home/⟦USERNAME1⟧";
+      expect(vault.redact(text, builtinDetectors)).toBe(redacted);
+      expect(vault.rehydrate(redacted)).toBe(text);
+      const reopened = new Vault(vault.entries);
+      expect(reopened.redact(text, builtinDetectors)).toBe(redacted);
+      // Protected again at every open, which changes nothing.
+      reopened.protect("Bo", "NAME", undefined, "written");
+      expect(reopened.takeUnsaved()).toEqual([]);
+      // Found as a user name written the same way, the name stays hidden elsewhere.
+      reopened.redact("ls /home/Bo", builtinDetectors);
+      expect(reopened.redact("Bo vil bo her", [])).toBe("⟦USERNAME2⟧ vil bo her");
+      reopened.forget("⟦NAME1⟧");
+      expect(reopened.redact("Bo vil bo her", [])).toBe("⟦USERNAME1⟧ vil bo her");
+    }
+  });
+
+  it("hides a name's possessive when its user name was found first", () => {
+    const vault = new Vault();
+    vault.redact("ls /home/vegard", builtinDetectors);
+    vault.protect("Vegard", "NAME");
+    expect(vault.redact("Vegards bil", [])).toBe("⟦NAME1⟧s bil");
+  });
+
   it("hides everywhere what someone's private message revealed", () => {
     const vault = new Vault();
     vault.redact("født 3. mai 1958", builtinDetectors, "p1");

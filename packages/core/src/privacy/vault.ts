@@ -33,7 +33,8 @@ export type VaultEntry = {
   /**
    * Hidden less widely than everywhere it is written, since it is everyday text elsewhere: "here"
    * only where a detector finds it (`PiiDetector.onlyHere`), "written" only written exactly so,
-   * such as a player called "Bo".
+   * such as a player called "Bo". On a spelling, "written" hides that spelling too, where its
+   * value is hidden less widely: the player "Bo" beside the user name in `/home/bo`.
    */
   readonly only?: "here" | "written";
 };
@@ -151,17 +152,27 @@ export class Vault {
     if (released !== undefined) {
       // Hidden again, under its old placeholder.
       const { released: _, only: __, ...hidden } = released;
+      const otherwise = only === "written" && trimmed !== released.value;
       const entry: VaultEntry = {
         ...hidden,
         ...(owner === undefined ? {} : { owner }),
-        ...(only === undefined ? {} : { only }),
+        ...(only === undefined ? {} : { only: otherwise ? "here" : only }),
       };
       this.insert(entry);
       this.unsaved.push(entry);
+      if (otherwise) return this.hideWritten(entry, trimmed, kind);
       return this.placeholderAsWritten(entry, trimmed, true, kind);
     }
     let existing = this.byKey.get(vaultKey(trimmed));
     if (existing !== undefined) {
+      // Not the value's own spelling: "Bo" is the player, "bo" stays a word outside `/home/bo`.
+      if (
+        only === "written" &&
+        owner === undefined &&
+        existing.only !== undefined &&
+        trimmed !== existing.value
+      )
+        return this.hideWritten(existing, trimmed, kind);
       const owned = owner !== undefined && existing.owner === undefined;
       const wider = existing.only !== undefined && only !== "here" && existing.only !== only;
       if (owned || wider) {
@@ -232,6 +243,7 @@ export class Vault {
   forget(placeholder: string): boolean {
     const entry = this.valueOf(placeholder);
     if (entry === undefined || entry.forgotten) return false;
+    const only = entry.only === "here" && this.hasWritten(entry) ? "written" : entry.only;
     const tombstone: VaultEntry = {
       value: "",
       kind: entry.kind,
@@ -240,7 +252,7 @@ export class Vault {
       forgotten: true,
       hash: hashOf(entry.value),
       words: vaultKey(entry.value).split(" ").length,
-      ...(entry.only === undefined ? {} : { only: entry.only }),
+      ...(only === undefined ? {} : { only }),
     };
     this.byKey.delete(vaultKey(entry.value));
     this.insert(tombstone);
@@ -323,9 +335,21 @@ export class Vault {
       mapOutsidePlaceholders(this.hideForgotten(outer, detectors), (segment) => {
         let found = "";
         let last = 0;
-        for (const span of pickSpans(segment, detectors)) {
+        const spans = pickSpans(segment, detectors);
+        const known = spans.some(({ onlyHere }) => onlyHere) ? this.knownIn(segment) : [];
+        for (const span of spans) {
           const value = segment.slice(span.start, span.end);
           if (this.forgot(value)) continue;
+          // Part of a longer known value, such as the postcode in someone's home address: that
+          // value is hidden whole, with its owner, so it must not be taken apart here.
+          if (
+            span.onlyHere &&
+            known.some(
+              ({ start, end }) =>
+                start <= span.start && end >= span.end && end - start > span.end - span.start,
+            )
+          )
+            continue;
           // Only new values: an owner given here must not take a value others already saw.
           const of = this.byKey.has(vaultKey(value)) ? undefined : owner;
           // What someone owns is hidden everywhere.
@@ -531,7 +555,7 @@ export class Vault {
       const entries = [...this.byKey.entries()].filter(
         ([, entry]) => entry.owner !== undefined && entry.owner !== viewer,
       );
-      matcher = entries.length === 0 ? null : matcherOf(entries);
+      matcher = entries.length === 0 ? null : this.matcherFor(entries);
       this.hiddenFrom.set(viewer, matcher);
     }
     if (matcher === null) return text;
@@ -543,12 +567,72 @@ export class Vault {
 
   private replaceKnown(text: string): string {
     if (this.byKey.size === 0) return text;
-    this.matcher ??= matcherOf([...this.byKey.entries()].filter(([, { only }]) => only !== "here"));
-    return this.matcher.replace(text, (match) => {
+    return this.knownMatcher().replace(text, (match) => {
       const entry = this.byKey.get(vaultKey(match));
-      if (entry === undefined || (entry.only === "written" && match !== entry.value)) return match;
+      if (entry === undefined || !this.hidesWritten(entry, match)) return match;
       return this.placeholderAsWritten(entry, match, true);
     });
+  }
+
+  private knownMatcher(): KeyMatcher {
+    this.matcher ??= this.matcherFor(
+      [...this.byKey.entries()].filter(
+        ([, entry]) => entry.only !== "here" || this.hasWritten(entry),
+      ),
+    );
+    return this.matcher;
+  }
+
+  /** Where `replaceKnown` would replace a value in `text`. */
+  private knownIn(text: string): Span[] {
+    const spans: Span[] = [];
+    if (this.byKey.size === 0) return spans;
+    this.knownMatcher().replace(text, (match, start) => {
+      const entry = this.byKey.get(vaultKey(match));
+      if (entry !== undefined && this.hidesWritten(entry, match))
+        spans.push({ start, end: start + match.length });
+      return match;
+    });
+    return spans;
+  }
+
+  /** Whether `entry`'s value is hidden wherever it is `written` so. */
+  private hidesWritten(entry: VaultEntry, written: string): boolean {
+    if (entry.only === undefined) return true;
+    if (entry.only === "written" && written === entry.value) return true;
+    return this.spellings.get(entry.placeholder)?.get(written)?.only === "written";
+  }
+
+  private hasWritten(entry: VaultEntry): boolean {
+    const spellings = this.spellings.get(entry.placeholder)?.values() ?? [];
+    return [...spellings].some(({ only }) => only === "written");
+  }
+
+  /** Hides `written`, a spelling of `entry`'s value, only written exactly so. */
+  private hideWritten(entry: VaultEntry, written: string, kind: string): string {
+    const known = this.spellings.get(entry.placeholder)?.get(written);
+    if (known?.only === "written") return known.placeholder;
+    const spelling: VaultEntry = {
+      ...(known ?? {
+        value: written,
+        kind,
+        placeholder: this.nextPlaceholder(kind),
+        spellingOf: entry.placeholder,
+      }),
+      only: "written",
+    };
+    this.insert(spelling);
+    this.unsaved.push(spelling);
+    return spelling.placeholder;
+  }
+
+  /** `matcherOf`, where a value takes a possessive `s` if any of its spellings does. */
+  private matcherFor(entries: readonly (readonly [string, VaultEntry])[]): KeyMatcher {
+    return matcherOf(entries, (entry) =>
+      [entry, ...(this.spellings.get(entry.placeholder)?.values() ?? [])].some(({ kind }) =>
+        POSSESSIVE_KINDS.has(kind),
+      ),
+    );
   }
 
   /** The value a placeholder stands for: its own entry, or the one it is a spelling of. */
@@ -561,25 +645,28 @@ export class Vault {
   /**
    * The placeholder of `entry`'s value as `written`: the entry's own when written the same way,
    * else its spelling's, which `create` adds when there is none yet. A named placeholder
-   * (⟦PLACE:home⟧) stays as it is, since its name is what the model needs.
+   * (⟦PLACE:home⟧) stays as it is, since its name is what the model needs. `found` is the kind a
+   * detector or caller says it is; without one, a known spelling keeps its kind.
    */
   private placeholderAsWritten(
     entry: VaultEntry,
     written: string,
     create: boolean,
-    kind = entry.kind,
+    found?: string,
   ): string {
     if (written === entry.value || entry.placeholder.includes(":")) return entry.placeholder;
     const known = this.spellings.get(entry.placeholder)?.get(written);
     // Found as a user name now, stored as a name before user names were told apart.
-    const renamed = kind === "USERNAME" && known !== undefined && known.kind !== kind;
+    const renamed = found === "USERNAME" && known !== undefined && known.kind !== found;
     if (known !== undefined && !renamed) return known.placeholder;
     if (!create) return entry.placeholder;
+    const kind = found ?? entry.kind;
     const spelling: VaultEntry = {
       value: written,
       kind,
       placeholder: this.nextPlaceholder(kind),
       spellingOf: entry.placeholder,
+      ...(known?.only === undefined ? {} : { only: known.only }),
     };
     this.insert(spelling);
     this.unsaved.push(spelling);
@@ -595,7 +682,15 @@ export class Vault {
     if (match === null) throw new Error(`Malformed placeholder ${entry.placeholder}`);
     const [, kind = "", n = ""] = match;
     if (entry.spellingOf !== undefined) {
-      // Text matches the value it spells, so the matchers stay as they are.
+      // Text matches the value it spells, so the matchers stay as they are, unless the spelling
+      // is of another kind, which may take a possessive, or is hidden more widely than the value.
+      if (
+        entry.only !== undefined ||
+        this.byPlaceholder.get(entry.spellingOf)?.kind !== entry.kind
+      ) {
+        this.matcher = undefined;
+        this.hiddenFrom.clear();
+      }
       let spellings = this.spellings.get(entry.spellingOf);
       if (spellings === undefined) {
         spellings = new Map();
@@ -694,7 +789,10 @@ function hashOf(value: string): string {
  * may take a possessive `s`. A trie of the keys finds them, not the alternation itself, which at
  * 10k values took seconds per request (see `KeyMatcher`).
  */
-function matcherOf(entries: readonly (readonly [string, VaultEntry])[]): KeyMatcher {
+function matcherOf(
+  entries: readonly (readonly [string, VaultEntry])[],
+  possessive: (entry: VaultEntry) => boolean,
+): KeyMatcher {
   return new KeyMatcher(
     [...entries]
       .sort(([a], [b]) => b.length - a.length)
@@ -706,7 +804,7 @@ function matcherOf(entries: readonly (readonly [string, VaultEntry])[]): KeyMatc
         const before = WORD.test(key[0] ?? "") ? "(?<![\\p{L}\\p{N}_])" : "";
         const after = !WORD.test(key.at(-1) ?? "")
           ? ""
-          : POSSESSIVE_KINDS.has(entry.kind)
+          : possessive(entry)
             ? "(?=s?(?![\\p{L}\\p{N}_]))"
             : "(?![\\p{L}\\p{N}_])";
         return { key, source: before + body + after };

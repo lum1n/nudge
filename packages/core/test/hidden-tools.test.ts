@@ -82,3 +82,8 @@ it("asks for a date it can read", async () => {
   const result = await ask("Hei", fauxToolCall("age", { born: "last year" }), "Ok.");
   expect(result.got).toContain("YYYY-MM-DD");
 });
+
+it("refuses a date with the day first and dashes rather than misread it", async () => {
+  const result = await ask("Hei", fauxToolCall("age", { born: "14-06-2017" }), "Ok.");
+  expect(result.got).toContain("YYYY-MM-DD");
+});
