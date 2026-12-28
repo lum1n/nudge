@@ -6,7 +6,7 @@
 #   wired.sh [<dir>] [<platform>]   (default: the checkout's root, and this machine's platform)
 set -eu
 
-version=0.1.5
+version=0.3.0
 here=$(cd "$(dirname "$0")" && pwd)
 dir=${1:-$here/../../..}
 platform=${2:-}
@@ -19,9 +19,9 @@ if [ -z "$platform" ]; then
   esac
 fi
 case $platform in
-  linux-x64) sha256=44a43d6ba1ef19f5935378f7e406711c2252b17211602bd991d598a3897527c6 ;;
-  linux-arm64) sha256=eead5a7de88fa21a7cfb23a3bcdc2aed35a64f015c6ddb3cb425169d08bc19fa ;;
-  darwin-arm64) sha256=8ff53a8cedb360129564777bc346accb816e1210c3b0d47a76c784323188e5a7 ;;
+  linux-x64) sha256=8084b6c7435202a59f97486b7077d25fe3fc3c9b910f70f95f9790d8965c3669 ;;
+  linux-arm64) sha256=31125e3319ad66c1522b1a458f6eda5d9aabb7d5a93b0f45406d824b52e3fcdd ;;
+  darwin-arm64) sha256=04b00ebe768b2c69a7a9248b03b30066d93a8a3e5296a7c81e582d286bdf9af9 ;;
   *) echo "Wired has no build for $platform" >&2 && exit 1 ;;
 esac
 
