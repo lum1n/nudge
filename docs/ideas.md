@@ -16,9 +16,9 @@ These are design notes, not plans. Each one says what is missing and what it mea
 
 ## Maps, directions and location: what's left
 
-**There already:** location from the apps, owned by the person and kept to their home assistant ([ADR 14](adr/0014-personal-details-and-location.md)); `places` with named places, arrival reminders, `find_place` and `route` on the server's own map ([ADR 18](adr/0018-places-and-arrival.md)).
+**There already:** location from the apps, owned by the person and kept to their home assistant ([ADR 14](adr/0014-personal-details-and-location.md)); `places` with named places, arrival reminders, `find_place` and `route` on the server's own map ([ADR 18](adr/0018-places-and-arrival.md)); maps in cards, which the apps draw from Apple Maps or OpenStreetMap's tiles ([ADR 29](adr/0029-maps-charts-and-more-in-cards.md)).
 
-**Missing:** public transport, showing a map, and telling someone else where you are ("tell Bo I'm ten minutes away").
+**Missing:** public transport, a map drawn from the server's own data, and telling someone else where you are ("tell Bo I'm ten minutes away").
 
 - **Public transport** would come from a journey planner (Entur in Norway) through a connector or a new tool. Asking one tells it where a trip starts and ends, so the tool should take named places and resolve them to stops near the place itself, not send the person's own coordinates. A stop near home still says roughly where someone lives: the planner learns it, the model doesn't. Stop IDs and station names stay readable (ADR 15), since trips can't be planned without them.
 - **A map in the apps** has to draw from the server's own data, never from a public tile server. Every tile someone looks at tells the server where they are or where they are going, which is what ADR 18 keeps from outside services. The coordinates go only to the person's own device, as `GET /ext/places/regions` already does, and never into a tool result.
