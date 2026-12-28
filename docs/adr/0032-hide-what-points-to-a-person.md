@@ -16,11 +16,11 @@ What broke in ADR 15's time was mostly the local model, which took "The", "POST"
 
 **Where a text comes from decides what is looked for.** Known values are hidden everywhere. New ones are looked for by source:
 
-| Source | Names and the like | Hosts and IP addresses |
-| --- | --- | --- |
-| What people write, settings, memory, other tools | yes | yes |
-| `webTools` (browser, feeds), the assistant's own answers, approval texts | yes | no: most are public sites |
-| `publicTools` (web search, public pages) | no | no |
+| Source                                                                   | Names and the like | Hosts and IP addresses    |
+| ------------------------------------------------------------------------ | ------------------ | ------------------------- |
+| What people write, settings, memory, other tools                         | yes                | yes                       |
+| `webTools` (browser, feeds), the assistant's own answers, approval texts | yes                | no: most are public sites |
+| `publicTools` (web search, public pages)                                 | no                 | no                        |
 
 **A value is hidden no more widely than it has to be.** A birth year, a user name or a first name that is also a word is hidden only where a rule finds it, not in every text from then on. A player called "Bo" is hidden only written just so. A user name has a placeholder of its own, so `/home/ann` never comes back as `/home/Ann`.
 
@@ -40,22 +40,22 @@ What broke in ADR 15's time was mostly the local model, which took "The", "POST"
 
 Measured on the 256 test messages (`eval:privacy`). Tier 1 is what identifies someone directly, tier 2 what helps to; "lost" is what the model needed but didn't get:
 
-| | Tier 1 readable | Tier 2 readable | Lost | Places lost |
-| --- | --- | --- | --- | --- |
-| ADR 15's default | 188 of 322 | 280 of 287 | 2 of 599 | 0 of 44 |
-| This default | 12 of 322 | 117 of 287 | 7 of 599 | 0 of 44 |
-| With the local model | 2 of 322 | 34 of 287 | 48 of 599 | 15 of 44 |
+|                      | Tier 1 readable | Tier 2 readable | Lost      | Places lost |
+| -------------------- | --------------- | --------------- | --------- | ----------- |
+| ADR 15's default     | 188 of 322      | 280 of 287      | 2 of 599  | 0 of 44     |
+| This default         | 12 of 322       | 117 of 287      | 7 of 599  | 0 of 44     |
+| With the local model | 2 of 322        | 34 of 287       | 48 of 599 | 15 of 44    |
 
 Of the 117, 43 are places, readable on purpose. The rules were improved on these same messages, so expect somewhat worse on others.
 
 `eval:tasks` measures the other side: whether the assistant still does its job. It runs 31 everyday tasks for a made-up household through the whole assistant, and checks what the tools got and what the person reads. On Claude Haiku 5.5, five runs each:
 
-| | Tasks done | Directly identifying values sent | Indirectly identifying values sent |
-| --- | --- | --- | --- |
-| Everything readable | 153 of 155 | 13 of 15 | 19 of 20 |
-| ADR 15's default | 154 of 155 | 8 of 15 | 19 of 20 |
-| This default | 149 of 155 | 1 of 15 | 3 of 20 |
-| With the local model | 134 of 155 | 0 of 15 | 1 of 20 |
+|                      | Tasks done | Directly identifying values sent | Indirectly identifying values sent |
+| -------------------- | ---------- | -------------------------------- | ---------------------------------- |
+| Everything readable  | 153 of 155 | 13 of 15                         | 19 of 20                           |
+| ADR 15's default     | 154 of 155 | 8 of 15                          | 19 of 20                           |
+| This default         | 149 of 155 | 1 of 15                          | 3 of 20                            |
+| With the local model | 134 of 155 | 0 of 15                          | 1 of 20                            |
 
 What this default sent was the one name kept off the lists for the test, and a vet's name. Five of its six misses are one task: whether two IP addresses share a network. A 3B local model did far worse with placeholders than without, so a small local model is better run with everything readable; nothing leaves the machine then anyway.
 
