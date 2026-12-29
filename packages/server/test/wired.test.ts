@@ -7,7 +7,7 @@ import { fetch } from "undici";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RunningServer, serveNudge } from "../src/serve.ts";
 
-// Wired is optional and not published yet: point NUDGE_WIRED_MODULE at a build of
+// Wired is optional: `pnpm wired:fetch` gets the pinned release, or point NUDGE_WIRED_MODULE at a build of
 // github.com/lum1n/wired's bindings/node to run these.
 const wired = await loadWired();
 
