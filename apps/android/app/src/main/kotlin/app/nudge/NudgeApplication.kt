@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import java.io.File
+import nudge.ffi.setWiredDirectory
 
 class NudgeApplication : Application() {
     lateinit var model: AppModel
@@ -14,6 +16,8 @@ class NudgeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Texts.use(this)
+        // Before anything is sent: what is for a server this phone reaches over Wired goes that way.
+        setWiredDirectory(File(noBackupFilesDir, "wired").path)
         model = AppModel(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(PushService.CHANNEL, getString(R.string.channel_news), NotificationManager.IMPORTANCE_HIGH)

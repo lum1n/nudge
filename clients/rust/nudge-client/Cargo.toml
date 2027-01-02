@@ -25,6 +25,12 @@ aes-gcm.workspace = true
 base64.workspace = true
 russh.workspace = true
 vt100.workspace = true
+wired.workspace = true
+anyhow.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http.workspace = true
+rustls.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["process", "io-util"] }

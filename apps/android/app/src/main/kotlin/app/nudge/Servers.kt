@@ -10,13 +10,37 @@ import kotlinx.coroutines.flow.asStateFlow
 import nudge.client.PreferencesTokens
 import nudge.ffi.ExeClient
 import nudge.ffi.ServerClient
+import nudge.ffi.WiredDevice
 import nudge.ffi.WiredStatus
 import nudge.ffi.exeNewKey
+import nudge.ffi.wiredDevice
 
 class Servers(private val preferences: SharedPreferences) {
     private val mutableOwned = MutableStateFlow(saved())
     /** The addresses of the servers this device signed in to as an owner. */
     val owned: StateFlow<List<String>> = mutableOwned.asStateFlow()
+
+    private val mutableDevice = MutableStateFlow(wiredDevice())
+    /** This phone's place in a home's Wired network, over which it then reaches that server. */
+    val device: StateFlow<WiredDevice?> = mutableDevice.asStateFlow()
+
+    /** Puts this phone in the network [server] holds; it must reach the server now. */
+    suspend fun connectDevice(server: String, name: String) {
+        try {
+            client(server).connectThisDevice(server, name)
+        } finally {
+            mutableDevice.value = wiredDevice()
+        }
+    }
+
+    /** Takes this phone out of the network again, also when the server can't be reached. */
+    suspend fun disconnectDevice(server: String) {
+        try {
+            client(server).disconnectThisDevice()
+        } finally {
+            mutableDevice.value = wiredDevice()
+        }
+    }
 
     /** The server's own API, signed in as an owner when this device has a server token for it. */
     fun client(server: String): ServerClient =
@@ -33,6 +57,8 @@ class Servers(private val preferences: SharedPreferences) {
 
     /** Signs this device out of a server's own API, as far as it can be reached. */
     suspend fun forget(server: String) {
+        // While it is an owner still: the server takes the phone off its list.
+        if (device.value?.isFor(server) == true) attempt { disconnectDevice(server) }
         attempt { client(server).signOut() }
         tokens(server).set(null)
         mutableOwned.value -= server
@@ -91,3 +117,6 @@ class Servers(private val preferences: SharedPreferences) {
         const val EXE_KEY = "exe.key"
     }
 }
+
+/** Whether [server], as the app keeps its address, is the one this phone reaches over Wired. */
+fun WiredDevice.isFor(server: String): Boolean = this.server == server.trimEnd('/')

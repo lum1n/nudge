@@ -1248,6 +1248,7 @@ fn server_and_setup_bodies_match_the_schema() {
             members: Some(vec![WiredMember {
                 name: "robin".into(),
                 anchor: false,
+                device: Some(true),
             }]),
             relays: Some(vec!["https://robin.exe.xyz".into()]),
             relay: Some("https://home.example.com".into()),
@@ -1278,6 +1279,20 @@ fn server_and_setup_bodies_match_the_schema() {
         "WiredRelayResponse",
         &WiredRelayResponse {
             invite: "wired1abc".into(),
+        },
+    );
+    check(
+        "WiredDeviceRequest",
+        &WiredDeviceRequest {
+            name: "Ann's iPhone".into(),
+        },
+    );
+    check(
+        "WiredDeviceResponse",
+        &WiredDeviceResponse {
+            invite: "wired1abc".into(),
+            name: "ann-s-iphone-3f2a1c".into(),
+            server: "box".into(),
         },
     );
     check(

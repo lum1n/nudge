@@ -33,6 +33,14 @@ jsonschema = { version = "0.58.6", default-features = false }
 # Signing in to exe.dev over SSH, and reading its screen.
 russh = { version = "0.64.1", default-features = false, features = ["aws-lc-rs", "rsa"] }
 vt100 = "0.16.2"
+# Reaching a home server with no open port: the device is a node of its Wired network.
+wired = { git = "https://github.com/lum1n/wired", tag = "v0.3.0" }
+anyhow = "1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http = "1"
+# Only to pick the cryptography library, as Wired brings a second one.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
 
 # The library ships inside apps and wheels. Symbols stay: uniffi-bindgen reads its metadata from them.
 [profile.release]

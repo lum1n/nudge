@@ -53,6 +53,8 @@ import {
   SetProviderKeyRequest,
   SetGeoRequest,
   SetUpdatesRequest,
+  WiredDeviceRequest,
+  type WiredDeviceResponse,
   WiredEnableRequest,
   WiredJoinRequest,
   WiredRelayRequest,
@@ -121,7 +123,9 @@ export type WiredControl = {
    * address or `relayUrl`.
    */
   join(invite: string, options: { name?: string; relayUrl?: string }): Promise<WiredState>;
-  /** On the root: removes a server from the network, freeing its name. */
+  /** On the root: an invite for one device of the owner's, and the name it joins as. */
+  inviteDevice(label: string): Promise<WiredDeviceResponse>;
+  /** On the root: removes a server or device from the network, freeing its name. */
   remove(name: string): Promise<WiredState>;
   /** Leaves the network, or stops holding it, and forgets it. */
   disable(): Promise<WiredState>;
@@ -290,6 +294,11 @@ export function serverRoutes(options: ServerRoutesOptions): Hono<Env> {
     const { url } = await readJson(c, WiredRelayRequest);
     const invite = await guard(() => wired().addRelay(url));
     return c.json({ invite } satisfies WiredRelayResponse);
+  });
+
+  app.post("/wired/devices", async (c) => {
+    const { name } = await readJson(c, WiredDeviceRequest);
+    return c.json((await guard(() => wired().inviteDevice(name))) satisfies WiredDeviceResponse);
   });
 
   app.delete("/wired/members/:name", async (c) =>

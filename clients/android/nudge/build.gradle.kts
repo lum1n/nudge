@@ -68,6 +68,11 @@ val cargoNdk = tasks.register<Exec>("cargoNdk") {
         listOf("cargo", "ndk") + abis.flatMap { listOf("-t", it) } +
             listOf("-o", out.path, "build", "--release", "-p", "nudge-ffi"),
     )
+    // cargo-ndk copies every shared library the build makes, and some of Wired's dependencies make
+    // one of themselves; they are linked into nudge-ffi, and nothing loads the copies.
+    doLast {
+        out.walk().filter { it.extension == "so" && it.name != "libnudge_ffi.so" }.forEach { it.delete() }
+    }
 }
 
 android {

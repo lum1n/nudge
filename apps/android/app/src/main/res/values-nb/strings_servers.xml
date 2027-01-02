@@ -174,6 +174,20 @@
     <string name="servers_wired_member_holds">%1$s (driver det)</string>
     <string name="servers_wired_remove_hint">Fjern en server fra nettverket når den er borte: en ny server kan da ta navnet.</string>
     <string name="servers_wired_no_relays">Ingen server med offentlig adresse har blitt med ennå: åpne en av dem her og bli med i dette nettverket.</string>
+    <string name="servers_wired_device_title">Denne telefonen</string>
+    <string name="servers_wired_device_connect">Nå den fra denne telefonen overalt</string>
+    <string name="servers_wired_device_connect_body">Telefonen blir med i nettverket, og snakker så med denne serveren over Wired: hjemme, og når du er borte, uten VPN.</string>
+    <string name="servers_wired_device_connecting">Kobler til …</string>
+    <string name="servers_wired_device_disconnect">Koble fra denne telefonen</string>
+    <string name="servers_wired_device_on">Denne telefonen snakker med denne serveren over Wired</string>
+    <string name="servers_wired_device_direct">Koblet til direkte</string>
+    <string name="servers_wired_device_relay">Koblet til gjennom et relé, som bare ser krypterte data</string>
+    <string name="servers_wired_device_idle">Kobler til når det trengs</string>
+    <string name="servers_wired_device_off_title">Koble fra denne telefonen?</string>
+    <string name="servers_wired_device_off_body">Telefonen når da denne serveren bare på %1$s: på samme nettverk som serveren, eller gjennom en VPN.</string>
+    <string name="servers_wired_device_member">%1$s (en telefon eller datamaskin)</string>
+    <string name="servers_wired_device_this">%1$s (denne telefonen)</string>
+    <string name="servers_wired_device_remove_body">Den når ikke lenger denne serveren over Wired, og må kobles til på nytt. Gjør dette når den er mistet eller solgt, og logg den ut også.</string>
     <string name="servers_wired_explainer">Serverne dine når hverandre over Wired, kryptert, uten noen åpen port hjemme: hjemmet driver nettverket, og servere med offentlig adresse blir med i det.</string>
 
     <!-- The app model -->

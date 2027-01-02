@@ -292,6 +292,7 @@ export async function serve(options: ServeOptions): Promise<number> {
           return wired.enableRoot(apiAddr, name);
         },
         addRelay: (url) => wired.addRelay(url),
+        inviteDevice: (label) => wired.inviteDevice(label),
         remove: (name) => wired.remove(name),
         disable: async () => {
           await wired.forget();

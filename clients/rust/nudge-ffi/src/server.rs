@@ -299,6 +299,8 @@ pub struct WiredMember {
     pub name: String,
     /// Whether it holds the network.
     pub anchor: bool,
+    /// Whether it is a person's phone or computer rather than a server.
+    pub device: bool,
 }
 
 /// The server's Wired: an encrypted network between Nudge servers that needs no open port at
@@ -650,6 +652,7 @@ impl From<p::WiredState> for WiredState {
                 .map(|m| WiredMember {
                     name: m.name,
                     anchor: m.anchor,
+                    device: m.device.unwrap_or(false),
                 })
                 .collect(),
             relays: w.relays.unwrap_or_default(),
@@ -1060,6 +1063,46 @@ impl ServerClient {
         .into())
     }
 
+    /// Puts this device in the server's Wired network, called after `name`, such as "Ann's iPhone":
+    /// everything for `server`, the address the app knows it by, then goes to it over Wired, from
+    /// anywhere and with no VPN. The server must hold a network that has a relay, and the device
+    /// must reach it now. Nothing has changed when this fails. Needs `set_wired_directory`.
+    pub async fn connect_this_device(
+        &self,
+        server: String,
+        name: String,
+    ) -> Result<WiredDevice, NudgeError> {
+        let api = self.api.clone();
+        Ok(run(async move {
+            let invited = api.invite_wired_device(&name).await?;
+            let member = invited.name.clone();
+            let joined = nudge_client::join_wired_network(&server, invited).await;
+            if joined.is_err() {
+                // It may have got in before something else failed: don't leave it listed.
+                let _ = api.remove_wired_member(&member).await;
+            }
+            joined
+        })
+        .await?
+        .into())
+    }
+
+    /// Takes this device out of the server's Wired network: the server is then reached at its own
+    /// address. It works without reaching the server too, which then lists the device until an
+    /// owner removes it.
+    pub async fn disconnect_this_device(&self) -> Result<(), NudgeError> {
+        let api = self.api.clone();
+        Ok(run(async move {
+            if let Some(device) = nudge_client::wired_device() {
+                // The server drops this device's connection as it does this, and may not answer.
+                let removing = api.remove_wired_member(&device.name);
+                let _ = tokio::time::timeout(Duration::from_secs(5), removing).await;
+            }
+            nudge_client::leave_wired_network().await
+        })
+        .await?)
+    }
+
     /// The recovery kit as the text of a file to save away from the server.
     pub async fn recovery_kit(&self, passphrase: String) -> Result<String, NudgeError> {
         let api = self.api.clone();
@@ -1123,6 +1166,65 @@ pub enum Reach {
     Wired,
     /// Only the same network, such as a LAN or tailnet address: no other server.
     Private,
+}
+
+/// This device's place in a Wired network (`ServerClient::connect_this_device`).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WiredDevice {
+    /// The address of the server it reaches over Wired.
+    pub server: String,
+    /// The device's name in the network, such as `ann-s-iphone-3f2a1c`.
+    pub name: String,
+    /// The server's name in the network, such as `box`.
+    pub node: String,
+}
+
+impl From<nudge_client::WiredDevice> for WiredDevice {
+    fn from(d: nudge_client::WiredDevice) -> Self {
+        WiredDevice {
+            server: d.server,
+            name: d.name,
+            node: d.node,
+        }
+    }
+}
+
+/// How traffic to the server goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum WiredPath {
+    Direct,
+    /// Through a relay, which sees only ciphertext.
+    Relay,
+}
+
+/// Where the app keeps this device's Wired key and its place in the network: a directory of its
+/// own, left out of backups. Call at launch, before anything is sent.
+#[uniffi::export]
+pub fn set_wired_directory(path: String) {
+    nudge_client::set_wired_directory(path);
+}
+
+/// This device's place in a Wired network, if it is in one.
+#[uniffi::export]
+pub fn wired_device() -> Option<WiredDevice> {
+    nudge_client::wired_device().map(Into::into)
+}
+
+/// Whether this device is connected to its server over Wired now, and how.
+#[uniffi::export]
+pub async fn wired_path() -> Option<WiredPath> {
+    run(nudge_client::wired_path())
+        .await
+        .map(|path| match path {
+            nudge_client::WiredPath::Direct => WiredPath::Direct,
+            nudge_client::WiredPath::Relay => WiredPath::Relay,
+        })
+}
+
+/// Connects anew over Wired at the next request, as when the device woke or changed networks.
+#[uniffi::export]
+pub async fn refresh_wired() {
+    run(nudge_client::refresh_wired()).await;
 }
 
 /// Who can reach `server` at that address.

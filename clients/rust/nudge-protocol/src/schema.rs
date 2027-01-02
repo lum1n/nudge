@@ -1980,6 +1980,9 @@ pub enum WiredStatus {
 pub struct WiredMember {
     pub name: String,
     pub anchor: bool,
+    /// Whether it is a person's phone or computer rather than a server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<bool>,
 }
 
 /// The server's Wired: an encrypted network between Nudge servers that needs no open port at
@@ -2034,6 +2037,21 @@ pub struct WiredJoinRequest {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WiredRelayResponse {
     pub invite: String,
+}
+
+/// Lets a device of the owner's into the network, called after `name`, such as "Ann's iPhone".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WiredDeviceRequest {
+    pub name: String,
+}
+
+/// What the device joins with. `invite` is a credential: it lets in one node, called `name`,
+/// within ten minutes, which then reaches the server as the node `server`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WiredDeviceResponse {
+    pub invite: String,
+    pub name: String,
+    pub server: String,
 }
 
 /// A model request that failed, as owners see it: the provider's answer with placeholders where

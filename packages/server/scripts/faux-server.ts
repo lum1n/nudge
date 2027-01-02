@@ -13,6 +13,9 @@
 // and driven by the faux model, for the live view (it needs Chromium: `npx patchright install`).
 // `NUDGE_FAUX_DESKTOP=1` adds the desktop extension with the GTK test app as "notes", for its live
 // view (it needs Xvfb, dbus, at-spi2-core, bubblewrap and python-gobject).
+// `NUDGE_FAUX_WIRED=1` makes it hold a Wired network as "box", with a second node on this machine
+// serving the relay; the JSON line then has `wired`, an invite for a device "Ann's phone" (null
+// without `pnpm wired:fetch`), and a line `remove <name>` on stdin takes that device out again.
 //
 // The model answers "Hello! …" in several pieces first and "Answer <n>." after that. A message
 // containing "please pay" makes it call `pay`, which waits for an approval and answers "Paid 10 kr.";
@@ -30,6 +33,7 @@ import {
   BACKGROUND_CONTEXT,
   ConfigError,
   createNudge,
+  ServerWired,
   defineNudgeExtension,
   defineTool,
   type ExtensionUse,
@@ -538,8 +542,41 @@ const pairing = {
   bo: (await nudge.players.pairingCode("bo", context)).code,
   ann: (await nudge.players.pairingCode("ann", context)).code,
 };
+/** Home's Wired, and a server with a public address, which here only serves the relay. */
+const wired = process.env.NUDGE_FAUX_WIRED === "1" ? await wiredNetwork() : undefined;
+async function wiredNetwork() {
+  const home = new ServerWired({ dir: join(dataDir, "wired-home"), publicUrl: () => undefined });
+  if (!(await home.load())) return undefined;
+  await home.enableRoot(new URL(server.url).host, "box");
+  const relayPort = await freePort();
+  const relayUrl = `http://127.0.0.1:${relayPort}`;
+  const robin = new ServerWired({
+    dir: join(dataDir, "wired-robin"),
+    publicUrl: () => relayUrl,
+    relayBind: `127.0.0.1:${await freePort()}`,
+  });
+  await robin.load();
+  const relay = robin.relayFront();
+  const front = await serveNudge({
+    assistants: new Map(),
+    port: relayPort,
+    ...(relay === undefined ? {} : { relay }),
+  });
+  await robin.join(await home.addRelay(relayUrl), new URL(front.url).host, { name: "robin" });
+  while (robin.state().state === "starting") await new Promise((done) => setTimeout(done, 50));
+  return {
+    home,
+    invited: await home.inviteDevice("Ann's phone"),
+    close: async () => {
+      await robin.stop();
+      await front.close();
+      await home.stop();
+    },
+  };
+}
 process.stdout.write(
   `${JSON.stringify({
+    ...(process.env.NUDGE_FAUX_WIRED === "1" ? { wired: wired?.invited ?? null } : {}),
     url: server.url,
     assistant: "robin",
     tokens: { ann, bo },
@@ -549,8 +586,8 @@ process.stdout.write(
 );
 
 const stop = () => {
-  void server
-    .close()
+  void Promise.resolve(wired?.close())
+    .then(() => server.close())
     .then(() => nudge.close(context))
     .then(() => team.close(context))
     .then(() => mcpRemote.close())
@@ -561,6 +598,10 @@ const stop = () => {
       process.exit(0);
     });
 };
+process.stdin.on("data", (line) => {
+  const [, name] = /^remove (\S+)/.exec(String(line)) ?? [];
+  if (name !== undefined) void wired?.home.remove(name);
+});
 process.stdin.resume();
 process.stdin.on("end", stop);
 process.on("SIGTERM", stop);
