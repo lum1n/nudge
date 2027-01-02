@@ -57,7 +57,7 @@ struct ActivityRow: View {
         case .nudge(_, let text, let firedAt, _):
             Label {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(hidingValues(text))
+                    InkText(text)
                     Text(date(firedAt), format: .dateTime.day().month().hour().minute())
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -67,7 +67,7 @@ struct ActivityRow: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular.tint(.orange.opacity(0.15)), in: .rect(cornerRadius: 18))
+            .background(.orange.opacity(0.12), in: .rect(cornerRadius: 18))
         case .approval(_, _, let summary, _, _, let privateTo?) where summary.isEmpty:
             PrivateLine(text: "An approval for \(privateTo.displayName) ended")
         case .approval(_, let approvalId, let summary, let status, let decidedBy, _):

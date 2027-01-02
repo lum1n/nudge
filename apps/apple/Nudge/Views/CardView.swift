@@ -12,6 +12,7 @@ struct CardView: View {
     let tool: ToolPart
     let card: UiCard
     @Environment(\.pressCard) private var pressCard
+    @Environment(\.tide) private var tide
     @State private var values: [String: UiValue] = [:]
     @State private var busy = false
     @State private var problem: String?
@@ -21,7 +22,7 @@ struct CardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let title = card.title { Text(title).font(.headline) }
+            if let title = card.title { InkText(title).font(.headline) }
             ForEach(Array(card.blocks.enumerated()), id: \.offset) { _, block in
                 BlockView(block: block)
             }
@@ -49,9 +50,18 @@ struct CardView: View {
             }
             if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
         }
-        .padding(12)
+        .padding(.horizontal, tide == nil ? 12 : 16)
+        .padding(.vertical, tide == nil ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .background {
+            if let tide {
+                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+                shape.fill(tide.card).shadow(color: .black.opacity(tide.dark ? 0.4 : 0.1), radius: 12, y: 8)
+                shape.strokeBorder(tide.hairline)
+            } else {
+                RoundedRectangle(cornerRadius: 14).fill(.fill.quaternary)
+            }
+        }
     }
 
     private func binding(_ field: UiField) -> Binding<UiValue?> {
@@ -121,7 +131,7 @@ private struct CardImage: View {
 }
 
 /// A button style chosen at run time.
-private struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle {
+struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle {
     private let make: (Configuration) -> AnyView
     init<S: PrimitiveButtonStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
@@ -133,9 +143,9 @@ private struct BlockView: View {
     var body: some View {
         switch block {
         case .heading(let text):
-            Text(text).font(.subheadline.weight(.semibold))
+            InkText(text).font(.subheadline.weight(.semibold))
         case .text(let markdown):
-            Text((try? AttributedString(
+            InkText((try? AttributedString(
                 markdown: markdown,
                 options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)))
                 ?? AttributedString(markdown))
@@ -144,7 +154,7 @@ private struct BlockView: View {
                 ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
                     GridRow {
                         Text(pair.label).foregroundStyle(.secondary)
-                        Text(pair.value)
+                        InkText(pair.value)
                     }
                 }
             }
@@ -152,8 +162,8 @@ private struct BlockView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     VStack(alignment: .leading) {
-                        Text(item.title)
-                        if let subtitle = item.subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                        InkText(item.title)
+                        if let subtitle = item.subtitle { InkText(subtitle).font(.caption).foregroundStyle(.secondary) }
                     }
                 }
             }
@@ -164,7 +174,7 @@ private struct BlockView: View {
                     Divider()
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow {
-                            ForEach(columns.indices, id: \.self) { Text($0 < row.count ? row[$0] : "") }
+                            ForEach(columns.indices, id: \.self) { InkText($0 < row.count ? row[$0] : "") }
                         }
                     }
                 }

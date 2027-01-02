@@ -198,7 +198,7 @@ struct CardStatsView: View {
             ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stat.label).font(.caption).foregroundStyle(.secondary)
-                    Text(stat.value).font(.title3.weight(.semibold)).monospacedDigit()
+                    InkText(stat.value).font(.title3.weight(.semibold)).monospacedDigit()
                     if let change = stat.change {
                         Text(change).font(.caption).foregroundStyle(stat.tone == "good" ? .green : stat.tone == "bad" ? .red : .secondary)
                     }
@@ -252,7 +252,7 @@ struct CardTimelineView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             if let time = step.time { Text(time).foregroundStyle(.secondary).monospacedDigit() }
-                            Text(step.title).fontWeight(step.state == "current" ? .semibold : nil)
+                            InkText(step.title).fontWeight(step.state == "current" ? .semibold : nil)
                                 .foregroundStyle(step.state == "upcoming" ? .secondary : .primary)
                         }
                         if let subtitle = step.subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
@@ -284,10 +284,10 @@ struct CardEventView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(event.title).font(.subheadline.weight(.semibold))
+            InkText(event.title).font(.subheadline.weight(.semibold))
             Text(when).foregroundStyle(.secondary)
-            if let location = event.location { Text(location).foregroundStyle(.secondary) }
-            if let notes = event.notes { Text(notes).font(.caption).foregroundStyle(.secondary) }
+            if let location = event.location { InkText(location).foregroundStyle(.secondary) }
+            if let notes = event.notes { InkText(notes).font(.caption).foregroundStyle(.secondary) }
             Button("Add to calendar", systemImage: "calendar.badge.plus", action: add).buttonStyle(.glass).padding(.top, 4)
         }
         .padding(10)

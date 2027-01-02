@@ -2,7 +2,7 @@ import Nudge
 import SwiftUI
 import UserNotifications
 
-/// The account, the servers this device owns, the extensions and invites of each assistant the
+/// The account, light or dark, the servers this device owns, the extensions and invites of each assistant the
 /// player is an admin of, the player's own memory, this month's spend, notifications, and signing out.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -31,6 +31,7 @@ struct SettingsView: View {
                     LabeledContent("Assistant", value: account.assistantName)
                     LabeledContent("Server", value: account.server)
                 }
+                Section("Appearance") { ThemePicker() }
                 Section {
                     NavigationLink { ServersView(address: model.memberships?.address) } label: {
                         Label(
@@ -298,7 +299,7 @@ struct SettingsView: View {
         notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         do {
             memory = try await client.myMemory()
-            hidden = try await client.privateValues()
+            try await loadHidden()
             usage = try await client.usage()
         } catch {
             problem = explain(error)
@@ -331,6 +332,13 @@ struct SettingsView: View {
         await attempt { memory = try await client.shareMyMemory(shared: shared) }
     }
 
+    /// Keeps the hidden values, and tells the rooms, which cover them.
+    private func loadHidden() async throws {
+        let values = try await client.privateValues()
+        hidden = values
+        model.sessions.first { $0.client === client }?.setPrivateValues(values)
+    }
+
     /// Runs a change of the memberships, saying what went wrong.
     private func change(_ action: () async throws -> Void) async {
         do {
@@ -346,7 +354,7 @@ struct SettingsView: View {
         do {
             try await change()
             memory = try await client.myMemory()
-            hidden = try await client.privateValues()
+            try await loadHidden()
             problem = nil
         } catch {
             problem = explain(error)

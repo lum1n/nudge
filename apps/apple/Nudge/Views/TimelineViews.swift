@@ -4,12 +4,15 @@ import SwiftUI
 /// One item of a room's transcript: a message, an answer or a marker. Nudges and ended
 /// approvals are in the activity (`ActivityView`).
 struct TimelineRow: View {
+    @Environment(\.tide) private var tide
     let item: TimelineItem
     let me: String?
     /// The assistant's display name, over each of its answers.
     let assistant: String
     /// How its robot looks, beside them.
     var look: RobotLook = .nudge
+    /// How many tools the answer used, said over it in Tide.
+    var tools = 0
 
     var body: some View {
         switch item {
@@ -18,8 +21,8 @@ struct TimelineRow: View {
             PrivateLine(text: "\(privateTo.displayName) sent a private message")
         case .user(_, let text, let author, let sentAt, _, _, let privateTo, let attachments):
             let mine = author == nil || author?.id == me
-            VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
-                if privateTo != nil { OnlyYou() }
+            VStack(alignment: mine ? .trailing : .leading, spacing: tide == nil ? 2 : 6) {
+                if privateTo != nil, tide == nil { OnlyYou() }
                 if !attachments.isEmpty {
                     // The name goes over the files, the bubble under them without it.
                     if !mine, let author {
@@ -28,8 +31,9 @@ struct TimelineRow: View {
                     MessageAttachments(attachments: attachments, mine: mine)
                 }
                 if !text.isEmpty || attachments.isEmpty {
-                    MessageBubble(text: text, mine: mine, author: mine || !attachments.isEmpty ? nil : author?.displayName, sentAt: sentAt)
+                    MessageBubble(text: text, mine: mine, author: mine || !attachments.isEmpty ? nil : author?.displayName, sentAt: sentAt, secret: privateTo != nil)
                 }
+                if privateTo != nil, tide != nil { OnlyYou() }
             }
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
         case .nudge, .approval:
@@ -39,31 +43,31 @@ struct TimelineRow: View {
                 text: status == .running
                     ? "Answering \(privateTo.displayName) privately…" : "Answered \(privateTo.displayName) privately")
         case .answer(_, let status, let error, let parts, let startedAt, let promptedBy, let privateTo):
-            // On a surface of its own, under the assistant's name, so it reads apart from the
-            // messages around it and from the answer before. One no one asked for just now, to a
-            // nudge or a watch, is tinted by what prompted it.
+            // Straight on the page, under the assistant's name; what people wrote has a tint. One no
+            // one asked for just now says which nudge or watch prompted it.
             VStack(alignment: .leading, spacing: 8) {
-                AnswerHeader(name: assistant, startedAt: startedAt, promptedBy: promptedBy, appearance: look)
-                if privateTo != nil { OnlyYou() }
-                AnswerView(status: status, error: error, parts: parts)
-            }
-            .padding(14)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 22)
-                if let promptedBy {
-                    shape.fill(promptedBy.color.opacity(0.12))
-                        .overlay(shape.strokeBorder(promptedBy.color.opacity(0.35)))
+                if tide == nil {
+                    AnswerHeader(name: assistant, startedAt: startedAt, promptedBy: promptedBy, appearance: look)
+                    if privateTo != nil { OnlyYou() }
                 } else {
-                    shape.fill(.fill.quinary)
+                    // The only one who writes straight on the page needs no name.
+                    if let promptedBy { PromptedLabel(promptedBy: promptedBy) }
+                    if tools > 0 { ToolsUsed(count: tools) }
                 }
+                AnswerView(status: status, error: error, parts: parts)
+                CopyButton(text: parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n\n"))
+                if privateTo != nil, tide != nil { OnlyYou() }
             }
+            .padding(.trailing, tide == nil ? 0 : 10)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(verbatim: assistant))
         case .marker(_, let kind):
             Text(kind == .compacted ? "Earlier messages summarized" : "Conversation started over")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .glassEffect(in: .capsule)
+                .background(.fill.quaternary, in: .capsule)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -107,14 +111,7 @@ struct AnswerHeader: View {
         HStack(spacing: 6) {
             Portrait(appearance: appearance, size: 20)
             Text(name).font(.subheadline.weight(.semibold))
-            if let promptedBy {
-                Label(promptedBy.label, systemImage: promptedBy.symbol)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(promptedBy.color)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(promptedBy.color.opacity(0.15), in: .capsule)
-            }
+            if let promptedBy { PromptedLabel(promptedBy: promptedBy) }
             if let startedAt {
                 Text(date(startedAt), format: .dateTime.hour().minute())
                     .font(.caption)
@@ -124,30 +121,82 @@ struct AnswerHeader: View {
     }
 }
 
-/// Where a new day starts in the transcript: "Today", "Yesterday" or the date.
+/// What prompted an answer no one asked for just now.
+private struct PromptedLabel: View {
+    let promptedBy: PromptedBy
+
+    var body: some View {
+        Label(promptedBy.label, systemImage: promptedBy.symbol)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(promptedBy.color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(promptedBy.color.opacity(0.15), in: .capsule)
+    }
+}
+
+/// That an answer was looked up or worked out with tools; tapping it shows them.
+private struct ToolsUsed: View {
+    @Environment(\.openActivity) private var openActivity
+    let count: Int
+
+    var body: some View {
+        Button { openActivity?() } label: {
+            Label {
+                count == 1 ? Text("Used 1 tool") : Text("Used \(count) tools")
+            } icon: {
+                Image(systemName: "wrench.and.screwdriver")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 6)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(openActivity == nil)
+    }
+}
+
+/// The time, in the middle of the conversation after a pause, with the day where a new one starts.
+struct TimeBreak: View {
+    let at: Double
+    let day: Bool
+
+    var body: some View {
+        let time = date(at).formatted(.dateTime.hour().minute())
+        Text(verbatim: day ? "\(dayLabel(at)) \(time)" : time)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
+    }
+}
+
+/// "Today", "Yesterday" or the date.
+private func dayLabel(_ at: Double) -> String {
+    let day = date(at)
+    let calendar = Calendar.current
+    if calendar.isDateInToday(day) { return String(localized: "Today") }
+    if calendar.isDateInYesterday(day) { return String(localized: "Yesterday") }
+    let thisYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
+    let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+    return day.formatted(thisYear ? format : format.year())
+}
+
+/// Where a new day starts in the transcript, in the layout with a sidebar.
 struct DayDivider: View {
     let at: Double
 
     var body: some View {
         HStack(spacing: 10) {
             line
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary).fixedSize()
+            Text(dayLabel(at)).font(.caption.weight(.medium)).foregroundStyle(.secondary).fixedSize()
             line
         }
         .padding(.vertical, 4)
     }
 
     private var line: some View { Rectangle().fill(.separator).frame(height: 1) }
-
-    private var label: String {
-        let day = date(at)
-        let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "Today" }
-        if calendar.isDateInYesterday(day) { return "Yesterday" }
-        let thisYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
-        let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
-        return day.formatted(thisYear ? format : format.year())
-    }
 }
 
 /// Something private to someone else happened here; the server didn't say what.
@@ -164,53 +213,71 @@ struct PrivateLine: View {
 
 /// Marks what is the reader's alone, so they know the others don't see it.
 struct OnlyYou: View {
+    @Environment(\.tide) private var tide
+
     var body: some View {
-        Label("Only you", systemImage: "lock.fill").font(.caption2).foregroundStyle(.purple)
+        if tide == nil {
+            Label("Only you", systemImage: "lock.fill").font(.caption2).foregroundStyle(.purple)
+        } else {
+            Label("Only you see this", systemImage: "lock").font(.footnote).foregroundStyle(.secondary)
+        }
     }
 }
 
-/// Text with each value the server hid (`⟦EMAIL1⟧` and the like) shown as "hidden".
-func hidingValues(_ text: String) -> AttributedString {
-    var shown = AttributedString()
-    var rest = Substring(text)
-    while let match = rest.firstMatch(of: /⟦[A-Z]+(?:\d+|:[a-z0-9\-]{1,24})⟧/) {
-        shown += AttributedString(rest[..<match.range.lowerBound])
-        var hidden = AttributedString(" hidden ")
-        hidden.font = .callout.italic().monospaced()
-        hidden.backgroundColor = .secondary.opacity(0.25)
-        shown += hidden
-        rest = rest[match.range.upperBound...]
-    }
-    return shown + AttributedString(rest)
-}
-
+/// What someone wrote, on a plain tint: the reader's own in the app's colour. Glass is kept for
+/// what can be pressed.
 struct MessageBubble: View {
+    @Environment(\.tide) private var tide
+    @Environment(\.colorSchemeContrast) private var contrast
     let text: String
     let mine: Bool
     /// Someone else's name, shown above their message.
     let author: String?
     /// When it was sent, in ms since the epoch, shown under it.
     var sentAt: Double? = nil
+    /// Only the reader sees it: an outline in Tide.
+    var secret = false
+
+    private var ground: AnyShapeStyle {
+        guard let tide else {
+            return mine ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.fill.tertiary)
+        }
+        if secret, !tide.dark { return AnyShapeStyle(.clear) }
+        return AnyShapeStyle(mine ? tide.bubble : tide.fill)
+    }
 
     var body: some View {
+        let outline = RoundedRectangle(cornerRadius: tide == nil ? 20 : 21, style: .continuous)
         VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
             if let author {
-                Text(author).font(.caption).foregroundStyle(.secondary)
-            }
-            Text(hidingValues(text))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .foregroundStyle(mine ? Color.white : Color.primary)
-                .glassEffect(mine ? .regular.tint(.accentColor) : .regular, in: .rect(cornerRadius: 20))
-            if let sentAt {
-                Text(date(sentAt), format: .dateTime.hour().minute())
-                    .font(.caption2)
+                Text(author)
+                    .font(tide == nil ? .caption : .footnote)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
+                    .padding(.leading, tide == nil ? 0 : 15)
+            }
+            InkText(text)
+                .padding(.horizontal, tide == nil ? 14 : 15)
+                .padding(.vertical, 9)
+                .background(ground, in: outline)
+                .overlay {
+                    if contrast == .increased {
+                        outline.strokeBorder(.secondary)
+                    } else if secret, let tide {
+                        outline.strokeBorder(tide.faint, lineWidth: 1.5)
+                    }
+                }
+            HStack(spacing: 0) {
+                CopyButton(text: text)
+                if let sentAt, tide == nil {
+                    Text(date(sentAt), format: .dateTime.hour().minute())
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
-        .padding(mine ? .leading : .trailing, 40)
+        .padding(mine ? .leading : .trailing, tide == nil ? 40 : 56)
     }
 }
 
@@ -226,16 +293,16 @@ struct AnswerView: View {
             ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 switch part {
                 case .text(let text):
-                    Text(markdown(text))
+                    InkText(markdown(text))
                 case .reasoning(let text):
                     DisclosureGroup("Thinking") {
-                        Text(text).font(.callout).foregroundStyle(.secondary)
+                        InkText(text).font(.callout).foregroundStyle(.secondary)
                     }
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+                    .background(.fill.quaternary, in: .rect(cornerRadius: 14))
                 case .tool(let tool) where tool.needsLogin:
                     // The browser stopped for a login only a person can type.
                     LoginButton()
@@ -261,13 +328,11 @@ struct AnswerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Inline markdown (bold, code, links), with the text's own line breaks; hidden values as
-    /// `hidden`, in code style.
+    /// Inline markdown (bold, code, links), with the text's own line breaks.
     private func markdown(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-        let marked = text.replacing(/⟦[A-Z]+(?:\d+|:[a-z0-9\-]{1,24})⟧/) { _ in "`hidden`" }
-        return (try? AttributedString(markdown: marked, options: options)) ?? AttributedString(marked)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 }
 
@@ -322,10 +387,10 @@ struct ToolView: View {
         DisclosureGroup(isExpanded: $open) {
             VStack(alignment: .leading, spacing: 6) {
                 if tool.argsJson != "{}" {
-                    Text(tool.argsJson).font(.caption.monospaced())
+                    InkText(tool.argsJson).font(.caption.monospaced())
                 }
                 if let output = tool.result ?? tool.output {
-                    Text(output + (tool.truncated == true ? " …" : ""))
+                    InkText(output + (tool.truncated == true ? " …" : ""))
                         .font(.caption.monospaced())
                         .foregroundStyle(tool.isError == true ? .red : .secondary)
                         .lineLimit(30)
@@ -351,7 +416,7 @@ struct ToolView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
     }
 }
 
@@ -369,7 +434,7 @@ struct ApprovalCard: View {
             Label(status == .pending ? "Needs approval" : "Approval", systemImage: "hand.raised.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.orange)
-            Text(hidingValues(summary))
+            InkText(summary)
             if status == .pending {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
@@ -385,7 +450,7 @@ struct ApprovalCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(status == .pending ? 0.25 : 0.1)), in: .rect(cornerRadius: 22))
+        .background(.orange.opacity(status == .pending ? 0.2 : 0.1), in: .rect(cornerRadius: 22))
     }
 
     private var outcome: String {

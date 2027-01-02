@@ -5,13 +5,22 @@ import SwiftUI
 /// secure field), and what the app does first with this device's exe.dev token, such as making a
 /// VM. What is typed is only held while the card shows, sent with the yes, and cleared once sent.
 /// A failure shows on the card and the approval stays pending, to try again or deny.
-/// One that may be approved always (`ruleLabel`) also offers that, saying what it covers.
+/// One that may be approved always (`ruleLabel`) also offers that, saying what it covers. It has no
+/// background: on the iPhone the composer's surface holds it and it speaks larger, elsewhere a card
+/// of glass.
 struct PendingApprovalCard: View {
     let approval: Approval
     /// Approves with the inputs, or denies; with `always`, also approves that kind of action
     /// in the room from then on. What it throws shows on the card.
     let decide: (_ approve: Bool, _ inputs: [String: String]?, _ always: Bool) async throws -> Void
+    /// In a surface of a given height: hears the height it would like. With less, what it says
+    /// scrolls and the buttons stay in reach.
+    private var wants: ((CGFloat) -> Void)?
+    @State private var detailsHeight: CGFloat = 0
+    @State private var buttonsHeight: CGFloat = 0
     @Environment(AppModel.self) private var model
+    /// Kept free beside the title, for the surface's own button.
+    @ScaledMetric private var aside = 64.0
     @State private var values: [String: String] = [:]
     /// What the client action gave, once it ran: trying again then only approves.
     @State private var actionInputs: [String: String]?
@@ -20,12 +29,53 @@ struct PendingApprovalCard: View {
     @State private var progress: String?
     @State private var problem: String?
 
+    init(
+        approval: Approval, wants: ((CGFloat) -> Void)? = nil,
+        decide: @escaping (_ approve: Bool, _ inputs: [String: String]?, _ always: Bool) async throws -> Void
+    ) {
+        self.approval = approval
+        self.wants = wants
+        self.decide = decide
+    }
+
     var body: some View {
+        Group {
+            if let wants {
+                VStack(spacing: 12) {
+                    ScrollView {
+                        details.padding(.horizontal, 8).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { detailsHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: detailsHeight)
+                    buttons.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
+                }
+                .onChange(of: detailsHeight + buttonsHeight, initial: true) { _, height in wants(height + 12) }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    details
+                    buttons
+                }
+            }
+        }
+        // Again each time it shows: the token may have been added in Settings meanwhile.
+        .onAppear { hasExeToken = model.servers.exeToken != nil }
+    }
+
+    /// What it asks for, and how it goes.
+    private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Needs approval", systemImage: "hand.raised.fill")
-                .font(.caption.bold())
-                .foregroundStyle(.orange)
-            Text(hidingValues(approval.summary))
+            if wants == nil {
+                Label("Needs approval", systemImage: "hand.raised.fill")
+                    .font(.caption.bold())
+                    .foregroundStyle(.orange)
+                InkText(approval.summary)
+            } else {
+                // A long one is read rather than glanced at.
+                InkText(approval.summary)
+                    .font(approval.summary.count > 90 ? .headline : .title3.bold())
+                    .padding(.trailing, aside)
+                    .accessibilityHint(Text("Needs approval"))
+            }
             // With a client action, the app fills the inputs in itself, such as the VM it made.
             ForEach(approval.clientAction == nil ? approval.inputs : [], id: \.name) { input in
                 VStack(alignment: .leading, spacing: 4) {
@@ -61,38 +111,63 @@ struct PendingApprovalCard: View {
                     Text(progress).font(.caption)
                 }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Side by side, or under each other where the text is too large for that.
+    @ViewBuilder private var buttons: some View {
+        if wants == nil {
             GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    Button { send(true) } label: {
-                        Label(approveTitle, systemImage: approval.clientAction == nil ? "checkmark" : "cloud")
-                    }
-                    .buttonStyle(.glassProminent)
-                    .disabled(busy || missing || blocked)
-                    Button("Deny", systemImage: "xmark", role: .destructive) { send(false) }
-                        .buttonStyle(.glass)
-                        .disabled(busy)
-                    if let rule = alwaysRule {
-                        // Says in full what a standing yes covers before anyone gives one.
-                        Menu {
-                            Button { send(true, always: true) } label: {
-                                Label("Always approve \(rule) in this room", systemImage: "checkmark.seal")
-                            }
-                        } label: {
-                            Label("Always…", systemImage: "checkmark.seal")
-                        }
-                        .menuIndicator(.hidden)
-                        .buttonStyle(.glass)
-                        .disabled(busy)
-                        .help("Always approve \(rule) in this room")
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { choices }
+                    VStack(spacing: 8) { choices }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            // No glass on the glass of the surface.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { choices }
+                VStack(spacing: 8) { choices }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(0.25)), in: .rect(cornerRadius: 22))
-        // Again each time it shows: the token may have been added in Settings meanwhile.
-        .onAppear { hasExeToken = model.servers.exeToken != nil }
+    }
+
+    private var prominent: AnyPrimitiveButtonStyle {
+        wants == nil ? AnyPrimitiveButtonStyle(.glassProminent) : AnyPrimitiveButtonStyle(.plain)
+    }
+    private var quiet: AnyPrimitiveButtonStyle {
+        wants == nil ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.plain)
+    }
+
+    @ViewBuilder private func face(_ title: LocalizedStringKey, _ symbol: String, prominent: Bool = false) -> some View {
+        if wants == nil { Label(title, systemImage: symbol) } else { Pill(title: title, prominent: prominent) }
+    }
+
+    @ViewBuilder private var choices: some View {
+        Button { send(true) } label: {
+            face(approveTitle, approval.clientAction == nil ? "checkmark" : "cloud", prominent: true)
+        }
+        .buttonStyle(prominent)
+        .disabled(busy || missing || blocked)
+        Button(role: .destructive) { send(false) } label: { face("Deny", "xmark") }
+            .buttonStyle(quiet)
+            .disabled(busy)
+        if let rule = alwaysRule {
+            // Says in full what a standing yes covers before anyone gives one.
+            Menu {
+                Button { send(true, always: true) } label: {
+                    Label("Always approve \(rule) in this room", systemImage: "checkmark.seal")
+                }
+            } label: {
+                face("Always…", "checkmark.seal")
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(quiet)
+            .disabled(busy)
+            .help("Always approve \(rule) in this room")
+        }
     }
 
     /// What "Always approve" would cover, when it may be offered: never with inputs or a client
@@ -160,5 +235,25 @@ struct PendingApprovalCard: View {
                 problem = explain(error)
             }
         }
+    }
+}
+
+/// A large flat button's face, as wide as it may be, for a surface that is glass already.
+private struct Pill: View {
+    @Environment(\.tide) private var tide
+    @Environment(\.isEnabled) private var enabled
+    let title: LocalizedStringKey
+    let prominent: Bool
+
+    var body: some View {
+        Text(title)
+            .font(.body.weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(prominent ? tide?.onAccent ?? .white : tide?.ink ?? .primary)
+            .background(prominent ? tide?.accent ?? .accentColor : tide?.fill ?? .primary.opacity(0.08), in: .capsule)
+            .contentShape(.capsule)
+            .opacity(enabled ? 1 : 0.5)
     }
 }

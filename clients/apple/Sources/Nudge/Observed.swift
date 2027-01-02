@@ -27,6 +27,25 @@ public struct RoomState: Equatable, Sendable {
     public var earlierError: String?
     public var pending: [PendingMessage]
 
+    /// A room as it could be, for previews and tests.
+    public init(
+        room: Room, live: Live? = nil, approvals: [Approval] = [], nudges: [RoomNudge] = [],
+        timeline: [TimelineItem] = [], pending: [PendingMessage] = []
+    ) {
+        status = .live
+        self.room = room
+        self.live = live
+        queue = []
+        self.approvals = approvals
+        memory = []
+        self.nudges = nudges
+        sharingLocation = []
+        self.timeline = timeline
+        canLoadEarlier = false
+        loadingEarlier = false
+        self.pending = pending
+    }
+
     init(_ update: RoomUpdate, timeline: [TimelineItem]) {
         status = update.status
         reason = update.reason
@@ -114,6 +133,12 @@ public class Observed<Value: Sendable> {
 @MainActor
 public final class ObservedRoom: Observed<RoomState> {
     @ObservationIgnored fileprivate var subscription: RoomSubscription?
+
+    /// One that shows `state` and nothing after it, for previews and tests.
+    public convenience init(showing state: RoomState) {
+        self.init()
+        set(state, number: 1)
+    }
 
     /// Fetches the page before the earliest item; the next state has it.
     public func loadEarlier(limit: UInt32? = nil) async {

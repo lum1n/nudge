@@ -71,6 +71,9 @@ final class Session {
     var me: MeInfo?
     /// Which native pushes the server sends; nil until asked, or when it sends none.
     var pushPlatforms: PushPlatforms?
+    /// The values only the player sees, for the app to cover until they are held. In memory only,
+    /// never in the cache on disk.
+    private(set) var privateValues: [String] = []
     @ObservationIgnored var registeredToken: String?
     /// What the server knows the device by: the APNs token, or the relay's handle for it.
     @ObservationIgnored var registeredDevice: String?
@@ -89,10 +92,21 @@ final class Session {
         return false
     }
 
+    /// Reads the private values again; the ones it has stay when the server can't be reached.
+    func loadPrivateValues() async {
+        if let values = try? await client.privateValues() { setPrivateValues(values) }
+    }
+
+    func setPrivateValues(_ values: [PrivateValue]) {
+        let values = values.map(\.value)
+        if values != privateValues { privateValues = values }
+    }
+
     func close() {
         connection.close()
         roomList.close()
         client.disconnect()
+        privateValues = []
     }
 }
 
@@ -544,7 +558,7 @@ final class AppModel {
         self.places = []
         memberships = nil
         homeFederation = nil
-        for window in windows { window.selectedRoom = nil }
+        for window in windows { window.forgetRooms() }
         signedOutBecause = reason
         defaults.removeObject(forKey: Self.accountKey)
         defaults.removeObject(forKey: Self.placesKey)
@@ -581,7 +595,7 @@ final class AppModel {
     func deleteRoom(_ room: String, at session: Session) async throws {
         try await session.client.deleteRoom(room: room)
         let ref = RoomRef(account: session.account.keychainAccount, room: room)
-        for window in windows where window.selectedRoom == ref { window.selectedRoom = nil }
+        for window in windows { window.forget(ref) }
     }
 
     /// The window a tapped notification opens its room in: the one in front.
@@ -601,7 +615,11 @@ final class AppModel {
                 session.client.disconnect()
             }
         }
-        if active { Task { await syncPlaces() } }
+        if active {
+            Task { await syncPlaces() }
+            // Another device may have hidden a value meanwhile.
+            for session in sessions { Task { await session.loadPrivateValues() } }
+        }
         location.setActive(active)
         // On leaving too: a reminder set just now is watched from then on.
         Task { await geofences.sync() }
@@ -740,6 +758,7 @@ final class AppModel {
             client = made
         }
         let session = Session(account: account, client: client)
+        Task { await session.loadPrivateValues() }
         Task {
             session.me = try? await client.me()
             session.pushPlatforms = try? await client.pushPlatforms()

@@ -4,6 +4,26 @@
     "" : {
 
     },
+    "%@, %lld of %lld" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld av %3$lld"
+          }
+        }
+      }
+    },
+    "%@, %lld of %lld, approvals wait in %lld" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld av %3$lld, noe venter på godkjenning i %4$lld"
+          }
+        }
+      }
+    },
     "%@, but it failed" : {
       "localizations" : {
         "nb" : {
@@ -20,6 +40,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, utført"
+          }
+        }
+      }
+    },
+    "%lld approvals wait for you" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ting venter på at du godkjenner"
+          }
+        }
+      }
+    },
+    "%lld to approve" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld til godkjenning"
+          }
+        }
+      }
+    },
+    "%lld to approve in %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld å godkjenne i %2$@"
           }
         }
       }
@@ -253,6 +303,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En WebDAV-mappe"
+          }
+        }
+      }
+    },
+    "About this room" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om dette rommet"
           }
         }
       }
@@ -517,6 +577,16 @@
         }
       }
     },
+    "Appearance" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utseende"
+          }
+        }
+      }
+    },
     "Approval" : {
       "localizations" : {
         "nb" : {
@@ -716,6 +786,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tilbake til appikonets"
+          }
+        }
+      }
+    },
+    "Back to the message field" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilbake til meldingsfeltet"
           }
         }
       }
@@ -1103,6 +1183,16 @@
         }
       }
     },
+    "Coming up" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommer snart"
+          }
+        }
+      }
+    },
     "Concise" : {
       "localizations" : {
         "nb" : {
@@ -1153,6 +1243,16 @@
         }
       }
     },
+    "Copy" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopier"
+          }
+        }
+      }
+    },
     "Copy each backup to" : {
       "localizations" : {
         "nb" : {
@@ -1163,12 +1263,42 @@
         }
       }
     },
+    "Copy everything" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopier alt"
+          }
+        }
+      }
+    },
     "Copy the command" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kopier kommandoen"
+          }
+        }
+      }
+    },
+    "Copy without them" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopier uten dem"
+          }
+        }
+      }
+    },
+    "Copy your private values too?" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiere de private verdiene dine også?"
           }
         }
       }
@@ -1233,12 +1363,32 @@
         }
       }
     },
+    "Cover private values" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dekk til private verdier"
+          }
+        }
+      }
+    },
     "Create" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opprett"
+          }
+        }
+      }
+    },
+    "Dark" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mørkt"
           }
         }
       }
@@ -1443,6 +1593,16 @@
         }
       }
     },
+    "Disconnected (%@)" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frakoblet (%@)"
+          }
+        }
+      }
+    },
     "Dismiss" : {
       "localizations" : {
         "nb" : {
@@ -1469,6 +1629,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ferdig"
+          }
+        }
+      }
+    },
+    "Done in %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferdig i %@"
           }
         }
       }
@@ -1693,6 +1863,16 @@
         }
       }
     },
+    "Find, or ask" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finn, eller spør"
+          }
+        }
+      }
+    },
     "First item" : {
       "localizations" : {
         "nb" : {
@@ -1799,6 +1979,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skaff en nøkkel"
+          }
+        }
+      }
+    },
+    "hidden" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "skjult"
           }
         }
       }
@@ -2223,6 +2413,16 @@
         }
       }
     },
+    "Later" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senere"
+          }
+        }
+      }
+    },
     "Launch VM %@" : {
       "localizations" : {
         "nb" : {
@@ -2269,6 +2469,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La assistenten vite hvor jeg er her"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyst"
           }
         }
       }
@@ -2503,6 +2713,16 @@
         }
       }
     },
+    "Message %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv til %@"
+          }
+        }
+      }
+    },
     "Model" : {
       "localizations" : {
         "nb" : {
@@ -2623,6 +2843,16 @@
         }
       }
     },
+    "Needs approval in %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trenger godkjenning i %@"
+          }
+        }
+      }
+    },
     "Never ask" : {
       "localizations" : {
         "nb" : {
@@ -2709,6 +2939,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "neste"
+          }
+        }
+      }
+    },
+    "Next: %@, %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neste: %1$@, %2$@"
           }
         }
       }
@@ -2953,6 +3193,36 @@
         }
       }
     },
+    "Nothing found here. Send it to ask instead." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fant ingenting her. Send det for å spørre i stedet."
+          }
+        }
+      }
+    },
+    "Nothing is waiting" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting venter"
+          }
+        }
+      }
+    },
+    "Nothing planned. Ask to be reminded of something." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting planlagt. Be om å bli minnet på noe."
+          }
+        }
+      }
+    },
     "Nothing yet" : {
       "localizations" : {
         "nb" : {
@@ -3043,6 +3313,16 @@
         }
       }
     },
+    "Offline. Reconnecting…" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frakoblet. Kobler til igjen…"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "nb" : {
@@ -3123,6 +3403,16 @@
         }
       }
     },
+    "Only you see this" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare du ser dette"
+          }
+        }
+      }
+    },
     "Open in New Window" : {
       "localizations" : {
         "nb" : {
@@ -3133,12 +3423,42 @@
         }
       }
     },
+    "Open rooms and actions" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne rom og handlinger"
+          }
+        }
+      }
+    },
     "Open the room's browser to log in" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpne rommets nettleser for å logge inn"
+          }
+        }
+      }
+    },
+    "Opens rooms and what is coming" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpner rommene og det som kommer"
+          }
+        }
+      }
+    },
+    "Opens the room" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpner rommet"
           }
         }
       }
@@ -3373,6 +3693,16 @@
         }
       }
     },
+    "Private value" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privat verdi"
+          }
+        }
+      }
+    },
     "Private: only you see it and the answer" : {
       "localizations" : {
         "nb" : {
@@ -3446,12 +3776,32 @@
         }
       }
     },
+    "Read at the next step" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leses ved neste steg"
+          }
+        }
+      }
+    },
     "Ready" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klar"
+          }
+        }
+      }
+    },
+    "Reconnecting…" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kobler til igjen…"
           }
         }
       }
@@ -3596,6 +3946,16 @@
         }
       }
     },
+    "Repeats" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gjentas"
+          }
+        }
+      }
+    },
     "Replace the key" : {
       "localizations" : {
         "nb" : {
@@ -3682,6 +4042,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rom"
+          }
+        }
+      }
+    },
+    "Rooms and actions" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rom og handlinger"
           }
         }
       }
@@ -4086,6 +4456,46 @@
         }
       }
     },
+    "Show all %lld" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis alle %lld"
+          }
+        }
+      }
+    },
+    "Show private values" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis private verdier"
+          }
+        }
+      }
+    },
+    "Shows the approval" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viser det som venter på godkjenning"
+          }
+        }
+      }
+    },
+    "Shows what it is doing" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viser hva den gjør"
+          }
+        }
+      }
+    },
     "Sign in" : {
       "localizations" : {
         "nb" : {
@@ -4192,6 +4602,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logget inn på exe.dev"
+          }
+        }
+      }
+    },
+    "Signed out here. Joining again from home…" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logget ut her. Blir med igjen hjemmefra…"
           }
         }
       }
@@ -4412,6 +4832,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sveip en server for å fjerne den, som når den er borte: en ny server kan da ta navnet."
+          }
+        }
+      }
+    },
+    "System" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
           }
         }
       }
@@ -4796,6 +5226,16 @@
         }
       }
     },
+    "This message has values only you see. Copied, other apps can read them." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne meldingen har verdier bare du ser. Når de er kopiert, kan andre apper lese dem."
+          }
+        }
+      }
+    },
     "This month" : {
       "localizations" : {
         "nb" : {
@@ -4872,6 +5312,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "For å bruke denne lenken logger denne enheten først ut av %@."
+          }
+        }
+      }
+    },
+    "Today" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dag"
+          }
+        }
+      }
+    },
+    "Tomorrow" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I morgen"
           }
         }
       }
@@ -5176,6 +5636,26 @@
         }
       }
     },
+    "Used %lld tools" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brukte %lld verktøy"
+          }
+        }
+      }
+    },
+    "Used 1 tool" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brukte 1 verktøy"
+          }
+        }
+      }
+    },
     "User name" : {
       "localizations" : {
         "nb" : {
@@ -5236,12 +5716,32 @@
         }
       }
     },
+    "Waiting for your approval" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venter på at du godkjenner"
+          }
+        }
+      }
+    },
     "Waiting to join" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Venter på å bli med"
+          }
+        }
+      }
+    },
+    "Waiting until this is done" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venter til dette er ferdig"
           }
         }
       }
@@ -5376,12 +5876,32 @@
         }
       }
     },
+    "Working in %@" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeider i %@"
+          }
+        }
+      }
+    },
     "Working…" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jobber …"
+          }
+        }
+      }
+    },
+    "Yesterday" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I går"
           }
         }
       }
