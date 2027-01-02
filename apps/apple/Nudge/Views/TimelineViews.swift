@@ -39,23 +39,13 @@ struct TimelineRow: View {
                 text: status == .running
                     ? "Answering \(privateTo.displayName) privately…" : "Answered \(privateTo.displayName) privately")
         case .answer(_, let status, let error, let parts, let startedAt, let promptedBy, let privateTo):
-            // On a surface of its own, under the assistant's name, so it reads apart from the
-            // messages around it and from the answer before. One no one asked for just now, to a
-            // nudge or a watch, is tinted by what prompted it.
+            // Straight on the page, under the assistant's name; what people wrote has a tint. One no
+            // one asked for just now says which nudge or watch prompted it.
             VStack(alignment: .leading, spacing: 8) {
                 AnswerHeader(name: assistant, startedAt: startedAt, promptedBy: promptedBy, appearance: look)
                 if privateTo != nil { OnlyYou() }
                 AnswerView(status: status, error: error, parts: parts)
-            }
-            .padding(14)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 22)
-                if let promptedBy {
-                    shape.fill(promptedBy.color.opacity(0.12))
-                        .overlay(shape.strokeBorder(promptedBy.color.opacity(0.35)))
-                } else {
-                    shape.fill(.fill.quinary)
-                }
+                CopyButton(text: parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n\n"))
             }
         case .marker(_, let kind):
             Text(kind == .compacted ? "Earlier messages summarized" : "Conversation started over")
@@ -63,7 +53,7 @@ struct TimelineRow: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .glassEffect(in: .capsule)
+                .background(.fill.quaternary, in: .capsule)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -169,22 +159,10 @@ struct OnlyYou: View {
     }
 }
 
-/// Text with each value the server hid (`⟦EMAIL1⟧` and the like) shown as "hidden".
-func hidingValues(_ text: String) -> AttributedString {
-    var shown = AttributedString()
-    var rest = Substring(text)
-    while let match = rest.firstMatch(of: /⟦[A-Z]+(?:\d+|:[a-z0-9\-]{1,24})⟧/) {
-        shown += AttributedString(rest[..<match.range.lowerBound])
-        var hidden = AttributedString(" hidden ")
-        hidden.font = .callout.italic().monospaced()
-        hidden.backgroundColor = .secondary.opacity(0.25)
-        shown += hidden
-        rest = rest[match.range.upperBound...]
-    }
-    return shown + AttributedString(rest)
-}
-
+/// What someone wrote, on a plain tint: the reader's own in the app's colour. Glass is kept for
+/// what can be pressed.
 struct MessageBubble: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     let text: String
     let mine: Bool
     /// Someone else's name, shown above their message.
@@ -197,16 +175,23 @@ struct MessageBubble: View {
             if let author {
                 Text(author).font(.caption).foregroundStyle(.secondary)
             }
-            Text(hidingValues(text))
+            InkText(text)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .foregroundStyle(mine ? Color.white : Color.primary)
-                .glassEffect(mine ? .regular.tint(.accentColor) : .regular, in: .rect(cornerRadius: 20))
-            if let sentAt {
-                Text(date(sentAt), format: .dateTime.hour().minute())
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
+                .background(
+                    mine ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.fill.tertiary),
+                    in: .rect(cornerRadius: 20))
+                .overlay {
+                    if contrast == .increased { RoundedRectangle(cornerRadius: 20).strokeBorder(.secondary) }
+                }
+            HStack(spacing: 0) {
+                CopyButton(text: text)
+                if let sentAt {
+                    Text(date(sentAt), format: .dateTime.hour().minute())
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
@@ -226,16 +211,16 @@ struct AnswerView: View {
             ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 switch part {
                 case .text(let text):
-                    Text(markdown(text))
+                    InkText(markdown(text))
                 case .reasoning(let text):
                     DisclosureGroup("Thinking") {
-                        Text(text).font(.callout).foregroundStyle(.secondary)
+                        InkText(text).font(.callout).foregroundStyle(.secondary)
                     }
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+                    .background(.fill.quaternary, in: .rect(cornerRadius: 14))
                 case .tool(let tool) where tool.needsLogin:
                     // The browser stopped for a login only a person can type.
                     LoginButton()
@@ -261,13 +246,11 @@ struct AnswerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Inline markdown (bold, code, links), with the text's own line breaks; hidden values as
-    /// `hidden`, in code style.
+    /// Inline markdown (bold, code, links), with the text's own line breaks.
     private func markdown(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-        let marked = text.replacing(/⟦[A-Z]+(?:\d+|:[a-z0-9\-]{1,24})⟧/) { _ in "`hidden`" }
-        return (try? AttributedString(markdown: marked, options: options)) ?? AttributedString(marked)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 }
 
@@ -322,10 +305,10 @@ struct ToolView: View {
         DisclosureGroup(isExpanded: $open) {
             VStack(alignment: .leading, spacing: 6) {
                 if tool.argsJson != "{}" {
-                    Text(tool.argsJson).font(.caption.monospaced())
+                    InkText(tool.argsJson).font(.caption.monospaced())
                 }
                 if let output = tool.result ?? tool.output {
-                    Text(output + (tool.truncated == true ? " …" : ""))
+                    InkText(output + (tool.truncated == true ? " …" : ""))
                         .font(.caption.monospaced())
                         .foregroundStyle(tool.isError == true ? .red : .secondary)
                         .lineLimit(30)
@@ -351,7 +334,7 @@ struct ToolView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
     }
 }
 
@@ -369,7 +352,7 @@ struct ApprovalCard: View {
             Label(status == .pending ? "Needs approval" : "Approval", systemImage: "hand.raised.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.orange)
-            Text(hidingValues(summary))
+            InkText(summary)
             if status == .pending {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
@@ -385,7 +368,7 @@ struct ApprovalCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(status == .pending ? 0.25 : 0.1)), in: .rect(cornerRadius: 22))
+        .background(.orange.opacity(status == .pending ? 0.2 : 0.1), in: .rect(cornerRadius: 22))
     }
 
     private var outcome: String {

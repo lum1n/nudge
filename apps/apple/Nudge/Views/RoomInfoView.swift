@@ -71,7 +71,7 @@ struct RoomInfoView: View {
                 Section {
                     ForEach(state?.memory ?? [], id: \.id) { fact in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(fact.text)
+                            InkText(fact.text)
                             if let source = source(of: fact) {
                                 Text(source).font(.caption).foregroundStyle(.secondary)
                             }
@@ -142,7 +142,7 @@ struct RoomInfoView: View {
                         ForEach(nudges, id: \.id) { nudge in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(nudge.message)
+                                    InkText(nudge.message)
                                     Text(date(nudge.fireAt), format: .dateTime.weekday().day().month().hour().minute())
                                         .font(.caption).foregroundStyle(.secondary)
                                 }

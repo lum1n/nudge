@@ -26,6 +26,8 @@ extension EnvironmentValues {
 /// The composer's paper clip: photos, scaled down, or any file, each uploaded as it is picked.
 struct AttachButton: View {
     let drafts: AttachmentDrafts
+    /// Without glass of its own, on a surface that is glass.
+    var plain = false
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
     @State private var photos: [PhotosPickerItem] = []
@@ -35,12 +37,14 @@ struct AttachButton: View {
             Button("Photos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
             Button("Files", systemImage: "doc") { choosingFiles = true }
         } label: {
-            Image(systemName: "paperclip").frame(width: 24, height: 24)
+            Image(systemName: "paperclip")
+                .frame(width: plain ? 44 : 24, height: plain ? 44 : 24)
+                .contentShape(.rect)
         }
         .menuIndicator(.hidden)
-        .buttonStyle(.glass)
+        .buttonStyle(plain ? AnyPrimitiveButtonStyle(.plain) : AnyPrimitiveButtonStyle(.glass))
         .buttonBorderShape(.circle)
-        .controlSize(.large)
+        .controlSize(plain ? .regular : .large)
         .accessibilityLabel("Attach photos or files")
         .photosPicker(
             isPresented: $choosingPhotos, selection: $photos,
@@ -132,7 +136,7 @@ struct AttachmentChips: View {
         .font(.caption)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .glassEffect(draft.state.failed ? .regular.tint(.red.opacity(0.3)) : .regular, in: .capsule)
+        .background(draft.state.failed ? AnyShapeStyle(Color.red.opacity(0.2)) : AnyShapeStyle(.thinMaterial), in: .capsule)
     }
 }
 
@@ -258,7 +262,7 @@ struct FileAttachment: View {
                 .font(.callout)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .glassEffect(in: .rect(cornerRadius: 16))
+                .background(.fill.tertiary, in: .rect(cornerRadius: 16))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Download \(attachment.name)")
