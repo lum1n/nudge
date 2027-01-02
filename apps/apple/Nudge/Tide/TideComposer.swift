@@ -15,6 +15,8 @@ struct TideComposer: View {
     var side = 0.0
     /// The drawer is open: what is written looks for something in it, until it is sent.
     var finding = false
+    /// How many lines it grows to before the text scrolls.
+    var lines = 6
     var focused: FocusState<Bool>.Binding
     /// Where the text is on the screen, for drags that start on it.
     @Binding var field: CGRect
@@ -78,7 +80,7 @@ struct TideComposer: View {
         let way = 180.0
         return ZStack(alignment: .leading) {
             TextField("", text: $room.draft, prompt: Text(verbatim: moving ? "" : placeholder).foregroundStyle(tide?.dim ?? .secondary), axis: .vertical)
-                .lineLimit(1...6)
+                .lineLimit(1...lines)
                 .textFieldStyle(.plain)
                 .focused(focused)
                 .accessibilityLabel(Text(verbatim: placeholder))

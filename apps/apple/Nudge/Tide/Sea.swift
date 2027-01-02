@@ -88,6 +88,9 @@ struct Sea<Line: View, Strip: View, Grip: View, Row: View, Drawer: View, Ask: Vi
             }
             .overlay(alignment: .top) {
                 row
+                    // As high as its text and files want, not as high as the surface is: the surface
+                    // takes its height from here, and would otherwise hold it at one line.
+                    .fixedSize(horizontal: false, vertical: true)
                     .opacity(shape.row)
                     .allowsHitTesting(shape.row > 0.5)
                     .accessibilityHidden(shape.row < 0.5)

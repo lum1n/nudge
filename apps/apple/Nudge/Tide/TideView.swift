@@ -34,6 +34,8 @@ struct TideView: View {
     @State private var rowHeight = 68.0
     @State private var askHeight = 260.0
     @State private var lineHeight = 44.0
+    /// The height of a line of text in the composer.
+    @ScaledMetric(relativeTo: .body) private var textLine = 22.0
 
     private struct Drag {
         let way: SeaDrag
@@ -177,6 +179,10 @@ struct TideView: View {
             strip: entries.count > 1 ? RoomDots.height : 0)
     }
 
+    /// How long a text the composer shows whole: ten lines, or as many as leave some of the
+    /// conversation in sight over the keyboard.
+    private var lines: Int { min(10, max(2, Int((size.height - 190) / textLine))) }
+
     /// The height the surface at rest or grown, and the line, take from the conversation.
     private var covered: Double {
         let shape = SeaShape(pull: 0, swell: asking == nil ? 0 : 1, in: space)
@@ -210,7 +216,7 @@ struct TideView: View {
                 if let room = window.room {
                     TideComposer(
                         room: room, name: places.indices.contains(index) ? places[index].title : "",
-                        neighbour: neighbour(places, index)?.title, side: side, finding: pull > 0.5, focused: $writing,
+                        neighbour: neighbour(places, index)?.title, side: side, finding: pull > 0.5, lines: lines, focused: $writing,
                         field: $field, pan: pan(places, index)
                     ) {
                         if pull > 0 { openDrawer(false) }
@@ -398,7 +404,7 @@ struct TideView: View {
         SeaPan { start, way in
             let onText = window.room?.draft.isEmpty == false && field.contains(start)
             // A long text scrolls in its field.
-            if onText, field.height > 130 { return false }
+            if onText, field.height > Double(lines) * textLine { return false }
             guard let goes = SeaDrag(
                 x: way.x, y: way.y, onText: onText, drawerOpen: pull > 0.5, approval: swell > 0)
             else { return false }
