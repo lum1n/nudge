@@ -2,8 +2,8 @@
 import Nudge
 import SwiftUI
 
-/// What the composer pulled up shows: what is coming in order of time, then the rooms of each
-/// assistant, and the way to everything else.
+/// What the composer pulled up shows under it: what waits for the player, the rooms of each
+/// assistant, what is coming, and the way to everything else. What is written above narrows it.
 struct DrawerView: View {
     let coming: [ComingDay<RoomRef>]
     let homes: [Session]
@@ -11,6 +11,10 @@ struct DrawerView: View {
     let actions: RoomActions
     /// The room on screen has an activity and a page about it.
     let hasRoom: Bool
+    /// What to look for; everything shows when empty.
+    var query = ""
+    /// Who told the assistant where they are, in the room on screen.
+    var note = ""
     let go: (RoomRef) -> Void
     let activity: () -> Void
     let info: () -> Void
@@ -19,151 +23,183 @@ struct DrawerView: View {
     private static let few = 4
 
     var body: some View {
+        let waiting = waiting
+        let nudges = nudges
+        let rooms = homes.map { home in (home: home, rooms: home.rooms.inPlace.filter { finds($0.room.name) || finds($0.others(than: home.me?.player.id)) }) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                ComingList(days: shown, go: go)
-                if !all, count > Self.few {
-                    Button("Show all \(count)") { withAnimation(.smooth) { all = true } }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.tint)
-                        .frame(minHeight: 44)
-                }
-                ForEach(homes, id: \.account.keychainAccount) { home in
-                    VStack(alignment: .leading, spacing: 0) {
-                        // With one assistant there is nothing to tell apart.
-                        if homes.count > 1 {
-                            PlaceHeader(place: home).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-                        } else {
-                            DrawerTitle("Rooms")
-                        }
-                        ForEach(home.rooms.inPlace, id: \.room.id) { entry in
-                            let ref = home.ref(entry.room)
+            VStack(alignment: .leading, spacing: 16) {
+                if !waiting.isEmpty {
+                    part("Waiting for you") {
+                        ForEach(waiting, id: \.ref) { ref, entry in
                             Button { go(ref) } label: {
-                                RoomRow(room: entry, me: home.me?.player.id)
-                                    .overlay(alignment: .leading) {
-                                        if ref == selected {
-                                            Capsule().fill(.tint).frame(width: 3, height: 22).offset(x: -10)
-                                        }
-                                    }
-                                    .frame(minHeight: 52)
-                                    .contentShape(.rect)
+                                DrawerRow("hand.raised", Text(entry.room.name)) { Text("\(Int(entry.pendingApprovals)) to approve") }
                             }
-                            .buttonStyle(.plain)
-                            .contextMenu { RoomMenu(session: home, room: entry.room, actions: actions) }
-                            .accessibilityAddTraits(ref == selected ? .isSelected : [])
-                        }
-                        if home.rooms.isEmpty, home.roomList.value?.status == .live {
-                            Text("No rooms yet.").foregroundStyle(.secondary).frame(minHeight: 44)
                         }
                     }
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    NewRoomMenu(actions: actions) { DrawerRow("New room", "square.and.pencil") }
-                        .buttonStyle(.plain)
-                    if hasRoom {
-                        Button(action: activity) { DrawerRow("Activity", "list.bullet.rectangle") }
-                        Button(action: info) { DrawerRow("About this room", "info.circle") }
+                ForEach(rooms, id: \.home.account.keychainAccount) { home, entries in
+                    if query.isEmpty || !entries.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            // With one assistant there is nothing to tell apart.
+                            if homes.count > 1 {
+                                PlaceHeader(place: home).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                            } else {
+                                DrawerTitle("Rooms")
+                            }
+                            ForEach(entries, id: \.room.id) { room(home, $0) }
+                            if home.rooms.isEmpty, home.roomList.value?.status == .live {
+                                Text("No rooms yet.").foregroundStyle(.secondary).frame(minHeight: 44)
+                            }
+                        }
                     }
-                    Button { actions.settings = true } label: { DrawerRow("Settings", "gearshape") }
                 }
-                .buttonStyle(.plain)
+                if query.isEmpty || !nudges.isEmpty {
+                    part("Coming up") {
+                        ForEach(all || !query.isEmpty ? nudges : Array(nudges.prefix(Self.few))) { nudge in
+                            Button { go(nudge.place) } label: { ComingRow(nudge: nudge) }
+                        }
+                        if nudges.isEmpty {
+                            Text("Nothing planned. Ask to be reminded of something.").foregroundStyle(.secondary).padding(.vertical, 8)
+                        }
+                        if !all, query.isEmpty, nudges.count > Self.few {
+                            Button("Show all \(nudges.count)") { withAnimation(.smooth) { all = true } }
+                                .foregroundStyle(.tint)
+                                .frame(minHeight: 44)
+                        }
+                    }
+                }
+                if query.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        NewRoomMenu(actions: actions) { DrawerRow("square.and.pencil", Text("New room")) }
+                        if hasRoom {
+                            Button(action: activity) { DrawerRow("list.bullet.rectangle", Text("Activity")) }
+                            Button(action: info) {
+                                DrawerRow("info.circle", Text("About this room")) {
+                                    if !note.isEmpty { Text(note) }
+                                }
+                            }
+                        }
+                        Button { actions.settings = true } label: { DrawerRow("gearshape", Text("Settings")) }
+                    }
+                } else if waiting.isEmpty, nudges.isEmpty, rooms.allSatisfy(\.rooms.isEmpty) {
+                    Text("Nothing found here. Send it to ask instead.").foregroundStyle(.secondary).padding(.vertical, 8)
+                }
             }
+            .buttonStyle(.plain)
             .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 28)
+            .padding(.top, 4)
+            .padding(.bottom, 40)
         }
+        .scrollDismissesKeyboard(.interactively)
         .scrollEdgeEffectStyle(.soft, for: .all)
     }
 
-    private var count: Int { coming.reduce(0) { $0 + $1.nudges.count } }
+    private func part(_ title: LocalizedStringKey, @ViewBuilder _ rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DrawerTitle(title)
+            rows()
+        }
+    }
 
-    /// The first few, still by day.
-    private var shown: [ComingDay<RoomRef>] {
-        if all { return coming }
-        let few = Set(coming.flatMap(\.nudges).prefix(Self.few).map(\.id))
-        return coming.compactMap { day in
-            let nudges = day.nudges.filter { few.contains($0.id) }
-            return nudges.isEmpty ? nil : ComingDay(start: day.start, nudges: nudges)
+    private func room(_ home: Session, _ entry: RoomListEntry) -> some View {
+        let ref = home.ref(entry.room)
+        let others = entry.others(than: home.me?.player.id)
+        return Button { go(ref) } label: {
+            HStack(spacing: 8) {
+                DrawerRow(entry.room.kind.symbol, Text(entry.room.name)) {
+                    if !others.isEmpty { Text(others) }
+                }
+                if entry.running { ProgressView().controlSize(.small).accessibilityLabel("Answering") }
+                if ref == selected { HereDot() }
+            }
+        }
+        .contextMenu { RoomMenu(session: home, room: entry.room, actions: actions) }
+        .accessibilityAddTraits(ref == selected ? .isSelected : [])
+    }
+
+    // MARK: What it finds
+
+    private func finds(_ text: String) -> Bool { query.isEmpty || text.localizedStandardContains(query) }
+
+    private var nudges: [ComingNudge<RoomRef>] {
+        coming.flatMap(\.nudges).filter { finds($0.message) || finds($0.room) }
+    }
+
+    private var waiting: [(ref: RoomRef, entry: RoomListEntry)] {
+        homes.flatMap { home in
+            home.rooms.inPlace.filter { $0.pendingApprovals > 0 && finds($0.room.name) }.map { (home.ref($0.room), $0) }
         }
     }
 }
 
-/// The nudges ahead, under the day they fire on.
-struct ComingList: View {
-    let days: [ComingDay<RoomRef>]
-    let go: (RoomRef) -> Void
+/// A nudge ahead: what it says, and when and where.
+private struct ComingRow: View {
+    let nudge: ComingNudge<RoomRef>
 
     var body: some View {
-        if days.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                DrawerTitle("What's coming")
-                Text("Nothing planned. Ask to be reminded of something.").foregroundStyle(.secondary)
+        DrawerRow("bell", InkText(nudge.message, holds: false)) {
+            HStack(spacing: 6) {
+                Text(verbatim: "\(when), \(nudge.room)")
+                if nudge.repeats { Image(systemName: "repeat").accessibilityLabel("Repeats") }
+                if nudge.isPrivate { Image(systemName: "lock.fill").accessibilityLabel("Only you") }
             }
         }
-        ForEach(days) { day in
-            VStack(alignment: .leading, spacing: 0) {
-                DrawerTitle(LocalizedStringKey(title(day.start)))
-                ForEach(day.nudges) { nudge in
-                    Button { go(nudge.place) } label: { row(nudge) }.buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    private func row(_ nudge: ComingNudge<RoomRef>) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(nudge.at, format: .dateTime.hour().minute())
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                InkText(nudge.message, holds: false).lineLimit(2)
-                HStack(spacing: 6) {
-                    Text(nudge.room)
-                    if nudge.repeats { Image(systemName: "repeat").accessibilityLabel("Repeats") }
-                    if nudge.isPrivate { Image(systemName: "lock.fill").accessibilityLabel("Only you") }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 8)
-        .frame(minHeight: 44)
-        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
-    private func title(_ day: Date) -> String {
-        if Calendar.current.isDateInToday(day) { return String(localized: "Today") }
-        if Calendar.current.isDateInTomorrow(day) { return String(localized: "Tomorrow") }
-        return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    private var when: String {
+        let time = nudge.at.formatted(.dateTime.hour().minute())
+        if Calendar.current.isDateInToday(nudge.at) { return time }
+        if Calendar.current.isDateInTomorrow(nudge.at) { return "\(String(localized: "Tomorrow")) \(time)" }
+        return nudge.at.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 }
 
-struct DrawerTitle: View {
+private struct DrawerTitle: View {
     let text: LocalizedStringKey
     init(_ text: LocalizedStringKey) { self.text = text }
 
     var body: some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+        Text(text).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
     }
 }
 
-private struct DrawerRow: View {
-    let text: LocalizedStringKey
+private struct HereDot: View {
+    @Environment(\.tide) private var tide
+
+    var body: some View {
+        Circle().fill(tide?.accentText ?? .accentColor).frame(width: 8, height: 8).padding(.trailing, 4).accessibilityHidden(true)
+    }
+}
+
+/// One line of the drawer: an icon, a name, and a little about it.
+private struct DrawerRow<Name: View, About: View>: View {
+    @Environment(\.tide) private var tide
     let symbol: String
-    init(_ text: LocalizedStringKey, _ symbol: String) {
-        self.text = text
+    let name: Name
+    @ViewBuilder let about: About
+
+    init(_ symbol: String, _ name: Name, @ViewBuilder about: () -> About = { EmptyView() }) {
         self.symbol = symbol
+        self.name = name
+        self.about = about()
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(.tint).frame(width: 24)
-            Text(text)
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 19))
+                .foregroundStyle(tide?.accentText ?? .accentColor)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                name.fontWeight(.medium).lineLimit(2)
+                about.font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 48)
+        .padding(.vertical, 7)
+        .frame(minHeight: 56)
         .contentShape(.rect)
     }
 }

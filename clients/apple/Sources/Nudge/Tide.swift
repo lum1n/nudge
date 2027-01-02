@@ -70,7 +70,7 @@ public struct SeaShape: Equatable, Sendable {
         inset = mix(12, 8, open)
         // Round as a pill when low, and round as the screen when it fills the bottom of it.
         let grown = clamp(max(open, space.keyboard ? 0 : swell))
-        radius = min(height / 2, mix(28, 40, grown))
+        radius = min(height / 2, mix(28, 47, grown))
         row = 1 - smooth(swell * 1.6)
         drawer = smooth((pull - 0.12) * 1.6)
         ask = smooth((swell - 0.35) * 1.8)

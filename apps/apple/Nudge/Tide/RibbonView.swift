@@ -1,9 +1,8 @@
 import Nudge
 import SwiftUI
 
-/// The ribbon of light behind the composer, in the robot's colours: strong under its glass and faint
-/// above it, where text is. It rises and flows with what
-/// the robot does, and with the voice while the player dictates. Still for Reduce Motion, and not
+/// The ribbon of light behind the composer, in the robot's colours. The conversation fades out before
+/// it gets there (`PageFade`), so it can be bright. It rises and flows with what the robot does, and with the voice while the player dictates. Still for Reduce Motion, and not
 /// there at all in Low Power Mode.
 struct RibbonView: View {
     let mood: Mood
@@ -11,8 +10,6 @@ struct RibbonView: View {
     var level: (@MainActor () -> Double)?
     /// Without a connection it sinks and loses its colour.
     var offline = false
-    /// How high the composer's upper edge is above the bottom of the ribbon.
-    var surface = 100.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
@@ -43,7 +40,7 @@ struct RibbonView: View {
             .colorEffect(ShaderLibrary.tideRibbon(
                 .boundingRect,
                 .color(start(of: look, dark: dark)), .color(Color(hex: look.body.1)),
-                .float(flow.rise), .float(flow.flow), .float(flow.level), .float(offline ? 1 : 0), .float(dark ? 1 : 0), .float(surface)))
+                .float(flow.rise), .float(flow.flow), .float(flow.level), .float(offline ? 1 : 0), .float(dark ? 1 : 0)))
     }
 
     /// How high it stands, and how fast it flows.

@@ -309,9 +309,10 @@ struct RoomRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(.tint).frame(width: 24)
+            Image(systemName: room.room.kind.symbol).foregroundStyle(.tint).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.room.name).lineLimit(1)
+                let others = room.others(than: me)
                 if !others.isEmpty {
                     Text(others).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -332,17 +333,22 @@ struct RoomRow: View {
         }
         .padding(.vertical, 2)
     }
+}
 
-    private var icon: String {
-        switch room.room.kind {
+extension RoomKind {
+    var symbol: String {
+        switch self {
         case .personal: "person.crop.circle"
         case .shared: "person.2"
         case .lobby: "door.left.hand.open"
         }
     }
+}
 
-    private var others: String {
-        room.room.members.filter { $0.id != me }.map(\.displayName).formatted(.list(type: .and))
+extension RoomListEntry {
+    /// Who else is in it.
+    func others(than me: String?) -> String {
+        room.members.filter { $0.id != me }.map(\.displayName).formatted(.list(type: .and))
     }
 }
 

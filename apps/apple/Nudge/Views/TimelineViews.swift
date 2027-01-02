@@ -4,12 +4,15 @@ import SwiftUI
 /// One item of a room's transcript: a message, an answer or a marker. Nudges and ended
 /// approvals are in the activity (`ActivityView`).
 struct TimelineRow: View {
+    @Environment(\.tide) private var tide
     let item: TimelineItem
     let me: String?
     /// The assistant's display name, over each of its answers.
     let assistant: String
     /// How its robot looks, beside them.
     var look: RobotLook = .nudge
+    /// How many tools the answer used, said over it in Tide.
+    var tools = 0
 
     var body: some View {
         switch item {
@@ -18,8 +21,8 @@ struct TimelineRow: View {
             PrivateLine(text: "\(privateTo.displayName) sent a private message")
         case .user(_, let text, let author, let sentAt, _, _, let privateTo, let attachments):
             let mine = author == nil || author?.id == me
-            VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
-                if privateTo != nil { OnlyYou() }
+            VStack(alignment: mine ? .trailing : .leading, spacing: tide == nil ? 2 : 6) {
+                if privateTo != nil, tide == nil { OnlyYou() }
                 if !attachments.isEmpty {
                     // The name goes over the files, the bubble under them without it.
                     if !mine, let author {
@@ -28,8 +31,9 @@ struct TimelineRow: View {
                     MessageAttachments(attachments: attachments, mine: mine)
                 }
                 if !text.isEmpty || attachments.isEmpty {
-                    MessageBubble(text: text, mine: mine, author: mine || !attachments.isEmpty ? nil : author?.displayName, sentAt: sentAt)
+                    MessageBubble(text: text, mine: mine, author: mine || !attachments.isEmpty ? nil : author?.displayName, sentAt: sentAt, secret: privateTo != nil)
                 }
+                if privateTo != nil, tide != nil { OnlyYou() }
             }
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
         case .nudge, .approval:
@@ -42,11 +46,21 @@ struct TimelineRow: View {
             // Straight on the page, under the assistant's name; what people wrote has a tint. One no
             // one asked for just now says which nudge or watch prompted it.
             VStack(alignment: .leading, spacing: 8) {
-                AnswerHeader(name: assistant, startedAt: startedAt, promptedBy: promptedBy, appearance: look)
-                if privateTo != nil { OnlyYou() }
+                if tide == nil {
+                    AnswerHeader(name: assistant, startedAt: startedAt, promptedBy: promptedBy, appearance: look)
+                    if privateTo != nil { OnlyYou() }
+                } else {
+                    // The only one who writes straight on the page needs no name.
+                    if let promptedBy { PromptedLabel(promptedBy: promptedBy) }
+                    if tools > 0 { ToolsUsed(count: tools) }
+                }
                 AnswerView(status: status, error: error, parts: parts)
                 CopyButton(text: parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n\n"))
+                if privateTo != nil, tide != nil { OnlyYou() }
             }
+            .padding(.trailing, tide == nil ? 0 : 10)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(verbatim: assistant))
         case .marker(_, let kind):
             Text(kind == .compacted ? "Earlier messages summarized" : "Conversation started over")
                 .font(.caption)
@@ -97,14 +111,7 @@ struct AnswerHeader: View {
         HStack(spacing: 6) {
             Portrait(appearance: appearance, size: 20)
             Text(name).font(.subheadline.weight(.semibold))
-            if let promptedBy {
-                Label(promptedBy.label, systemImage: promptedBy.symbol)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(promptedBy.color)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(promptedBy.color.opacity(0.15), in: .capsule)
-            }
+            if let promptedBy { PromptedLabel(promptedBy: promptedBy) }
             if let startedAt {
                 Text(date(startedAt), format: .dateTime.hour().minute())
                     .font(.caption)
@@ -114,30 +121,82 @@ struct AnswerHeader: View {
     }
 }
 
-/// Where a new day starts in the transcript: "Today", "Yesterday" or the date.
+/// What prompted an answer no one asked for just now.
+private struct PromptedLabel: View {
+    let promptedBy: PromptedBy
+
+    var body: some View {
+        Label(promptedBy.label, systemImage: promptedBy.symbol)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(promptedBy.color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(promptedBy.color.opacity(0.15), in: .capsule)
+    }
+}
+
+/// That an answer was looked up or worked out with tools; tapping it shows them.
+private struct ToolsUsed: View {
+    @Environment(\.openActivity) private var openActivity
+    let count: Int
+
+    var body: some View {
+        Button { openActivity?() } label: {
+            Label {
+                count == 1 ? Text("Used 1 tool") : Text("Used \(count) tools")
+            } icon: {
+                Image(systemName: "wrench.and.screwdriver")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 6)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(openActivity == nil)
+    }
+}
+
+/// The time, in the middle of the conversation after a pause, with the day where a new one starts.
+struct TimeBreak: View {
+    let at: Double
+    let day: Bool
+
+    var body: some View {
+        let time = date(at).formatted(.dateTime.hour().minute())
+        Text(verbatim: day ? "\(dayLabel(at)) \(time)" : time)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
+    }
+}
+
+/// "Today", "Yesterday" or the date.
+private func dayLabel(_ at: Double) -> String {
+    let day = date(at)
+    let calendar = Calendar.current
+    if calendar.isDateInToday(day) { return String(localized: "Today") }
+    if calendar.isDateInYesterday(day) { return String(localized: "Yesterday") }
+    let thisYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
+    let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+    return day.formatted(thisYear ? format : format.year())
+}
+
+/// Where a new day starts in the transcript, in the layout with a sidebar.
 struct DayDivider: View {
     let at: Double
 
     var body: some View {
         HStack(spacing: 10) {
             line
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary).fixedSize()
+            Text(dayLabel(at)).font(.caption.weight(.medium)).foregroundStyle(.secondary).fixedSize()
             line
         }
         .padding(.vertical, 4)
     }
 
     private var line: some View { Rectangle().fill(.separator).frame(height: 1) }
-
-    private var label: String {
-        let day = date(at)
-        let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "Today" }
-        if calendar.isDateInYesterday(day) { return "Yesterday" }
-        let thisYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
-        let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
-        return day.formatted(thisYear ? format : format.year())
-    }
 }
 
 /// Something private to someone else happened here; the server didn't say what.
@@ -154,14 +213,21 @@ struct PrivateLine: View {
 
 /// Marks what is the reader's alone, so they know the others don't see it.
 struct OnlyYou: View {
+    @Environment(\.tide) private var tide
+
     var body: some View {
-        Label("Only you", systemImage: "lock.fill").font(.caption2).foregroundStyle(.purple)
+        if tide == nil {
+            Label("Only you", systemImage: "lock.fill").font(.caption2).foregroundStyle(.purple)
+        } else {
+            Label("Only you see this", systemImage: "lock").font(.footnote).foregroundStyle(.secondary)
+        }
     }
 }
 
 /// What someone wrote, on a plain tint: the reader's own in the app's colour. Glass is kept for
 /// what can be pressed.
 struct MessageBubble: View {
+    @Environment(\.tide) private var tide
     @Environment(\.colorSchemeContrast) private var contrast
     let text: String
     let mine: Bool
@@ -169,24 +235,40 @@ struct MessageBubble: View {
     let author: String?
     /// When it was sent, in ms since the epoch, shown under it.
     var sentAt: Double? = nil
+    /// Only the reader sees it: an outline in Tide.
+    var secret = false
+
+    private var ground: AnyShapeStyle {
+        guard let tide else {
+            return mine ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.fill.tertiary)
+        }
+        if secret, !tide.dark { return AnyShapeStyle(.clear) }
+        return AnyShapeStyle(mine ? tide.bubble : tide.fill)
+    }
 
     var body: some View {
+        let outline = RoundedRectangle(cornerRadius: tide == nil ? 20 : 21, style: .continuous)
         VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
             if let author {
-                Text(author).font(.caption).foregroundStyle(.secondary)
+                Text(author)
+                    .font(tide == nil ? .caption : .footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, tide == nil ? 0 : 15)
             }
             InkText(text)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, tide == nil ? 14 : 15)
                 .padding(.vertical, 9)
-                .background(
-                    mine ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.fill.tertiary),
-                    in: .rect(cornerRadius: 20))
+                .background(ground, in: outline)
                 .overlay {
-                    if contrast == .increased { RoundedRectangle(cornerRadius: 20).strokeBorder(.secondary) }
+                    if contrast == .increased {
+                        outline.strokeBorder(.secondary)
+                    } else if secret, let tide {
+                        outline.strokeBorder(tide.faint, lineWidth: 1.5)
+                    }
                 }
             HStack(spacing: 0) {
                 CopyButton(text: text)
-                if let sentAt {
+                if let sentAt, tide == nil {
                     Text(date(sentAt), format: .dateTime.hour().minute())
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -195,7 +277,7 @@ struct MessageBubble: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
-        .padding(mine ? .leading : .trailing, 40)
+        .padding(mine ? .leading : .trailing, tide == nil ? 40 : 56)
     }
 }
 

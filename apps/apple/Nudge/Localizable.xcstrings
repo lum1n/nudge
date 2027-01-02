@@ -54,6 +54,16 @@
         }
       }
     },
+    "%lld to approve" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld til godkjenning"
+          }
+        }
+      }
+    },
     "%lld to approve in %@" : {
       "localizations" : {
         "nb" : {
@@ -563,6 +573,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "API-er assistenten i dette rommet kan kalle. Be den i chatten om å legge til et, og si hva det skal brukes til. Slå på Bruk alltid først for at den skal prøve det før noe annet for de oppgavene. API-nøkler legges bare inn her: assistenten ser dem aldri."
+          }
+        }
+      }
+    },
+    "Appearance" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utseende"
           }
         }
       }
@@ -1173,6 +1193,16 @@
         }
       }
     },
+    "Coming up" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommer snart"
+          }
+        }
+      }
+    },
     "Concise" : {
       "localizations" : {
         "nb" : {
@@ -1359,6 +1389,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opprett"
+          }
+        }
+      }
+    },
+    "Dark" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mørkt"
           }
         }
       }
@@ -1829,6 +1869,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finn etter navn"
+          }
+        }
+      }
+    },
+    "Find, or ask" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finn, eller spør"
           }
         }
       }
@@ -2433,6 +2483,16 @@
         }
       }
     },
+    "Light" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyst"
+          }
+        }
+      }
+    },
     "Lists" : {
       "localizations" : {
         "nb" : {
@@ -2663,12 +2723,12 @@
         }
       }
     },
-    "Message in %@" : {
+    "Message %@" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Melding i %@"
+            "value" : "Skriv til %@"
           }
         }
       }
@@ -3143,6 +3203,16 @@
         }
       }
     },
+    "Nothing found here. Send it to ask instead." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fant ingenting her. Send det for å spørre i stedet."
+          }
+        }
+      }
+    },
     "Nothing is waiting" : {
       "localizations" : {
         "nb" : {
@@ -3339,6 +3409,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bare du ser"
+          }
+        }
+      }
+    },
+    "Only you see this" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare du ser dette"
           }
         }
       }
@@ -4766,6 +4846,16 @@
         }
       }
     },
+    "System" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        }
+      }
+    },
     "Take control" : {
       "localizations" : {
         "nb" : {
@@ -5556,6 +5646,26 @@
         }
       }
     },
+    "Used %lld tools" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brukte %lld verktøy"
+          }
+        }
+      }
+    },
+    "Used 1 tool" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brukte 1 verktøy"
+          }
+        }
+      }
+    },
     "User name" : {
       "localizations" : {
         "nb" : {
@@ -5716,16 +5826,6 @@
         }
       }
     },
-    "What's coming" : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Det som kommer"
-          }
-        }
-      }
-    },
     "Where is the server?" : {
       "localizations" : {
         "nb" : {
@@ -5802,6 +5902,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jobber …"
+          }
+        }
+      }
+    },
+    "Yesterday" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I går"
           }
         }
       }

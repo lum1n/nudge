@@ -2,7 +2,7 @@ import Nudge
 import SwiftUI
 import UserNotifications
 
-/// The account, the servers this device owns, the extensions and invites of each assistant the
+/// The account, light or dark, the servers this device owns, the extensions and invites of each assistant the
 /// player is an admin of, the player's own memory, this month's spend, notifications, and signing out.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -31,6 +31,7 @@ struct SettingsView: View {
                     LabeledContent("Assistant", value: account.assistantName)
                     LabeledContent("Server", value: account.server)
                 }
+                Section("Appearance") { ThemePicker() }
                 Section {
                     NavigationLink { ServersView(address: model.memberships?.address) } label: {
                         Label(

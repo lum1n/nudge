@@ -12,6 +12,7 @@ struct CardView: View {
     let tool: ToolPart
     let card: UiCard
     @Environment(\.pressCard) private var pressCard
+    @Environment(\.tide) private var tide
     @State private var values: [String: UiValue] = [:]
     @State private var busy = false
     @State private var problem: String?
@@ -49,9 +50,18 @@ struct CardView: View {
             }
             if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
         }
-        .padding(12)
+        .padding(.horizontal, tide == nil ? 12 : 16)
+        .padding(.vertical, tide == nil ? 12 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+        .background {
+            if let tide {
+                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+                shape.fill(tide.card).shadow(color: .black.opacity(tide.dark ? 0.4 : 0.1), radius: 12, y: 8)
+                shape.strokeBorder(tide.hairline)
+            } else {
+                RoundedRectangle(cornerRadius: 14).fill(.fill.quaternary)
+            }
+        }
     }
 
     private func binding(_ field: UiField) -> Binding<UiValue?> {

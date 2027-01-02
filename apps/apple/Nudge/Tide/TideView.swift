@@ -9,6 +9,7 @@ struct TideView: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowState.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     /// The player's home.
     let home: Session
     let actions: RoomActions
@@ -23,12 +24,14 @@ struct TideView: View {
     @State private var held: Held?
     /// The player asked for the approval, so it comes even while they write.
     @State private var called = false
+    /// What was written when the drawer opened; what is written after that looks for something in it.
+    @State private var before = ""
     @FocusState private var writing: Bool
     @State private var field = CGRect.zero
 
     @State private var size = CGSize.zero
     @State private var bottom = 0.0
-    @State private var rowHeight = 56.0
+    @State private var rowHeight = 68.0
     @State private var askHeight = 260.0
     @State private var lineHeight = 44.0
 
@@ -44,9 +47,24 @@ struct TideView: View {
     }
 
     var body: some View {
+        screen
+            // Values the player keeps to themselves may be in any room's nudges.
+            .environment(\.privateValues, model.sessions.flatMap(\.privateValues))
+            .task(id: needsRoom) { await pickRoom() }
+            .onChange(of: window.selectedRoom) {
+                if pull > 0 { openDrawer(false) }
+            }
+            .onChange(of: pull > 0.5) { _, open in
+                if open { before = window.room?.draft ?? "" }
+            }
+            .onChange(of: asking?.id, initial: true) { ask() }
+            .modifier(TideTouch(room: window.selectedRoom, open: pull > 0.5, asking: asking?.id, afterglow: window.room?.afterglow))
+    }
+
+    private var screen: some View {
         let places = places
         let index = places.firstIndex { $0.id == window.selectedRoom } ?? 0
-        ZStack {
+        return ZStack {
             Color.clear
                 .onGeometryChange(for: Frame.self) {
                     Frame(size: $0.size, bottom: $0.safeAreaInsets.bottom)
@@ -55,38 +73,34 @@ struct TideView: View {
                     bottom = $0.bottom
                 }
             // Behind the conversation, so its light never lies over what is said.
-            RibbonView(
-                mood: window.room?.mood ?? .idle, look: at.look, level: window.room?.level, offline: problem != nil,
-                surface: surface
-            )
-            .frame(height: 340)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea(.container, edges: .bottom)
-            if window.selectedRoom == nil {
-                ProgressView()
-            } else {
-                RoomPager(places: places, index: index, side: side, width: size.width, covered: covered)
-                    .accessibilityHidden(pull > 0.5)
+            RibbonPlace(pull: pull, swell: swell, space: space) {
+                RibbonView(
+                    mood: window.room?.mood ?? .idle, look: at.look, level: window.room?.level, offline: problem != nil)
             }
+            pages(places, index)
             if pull > 0 {
-                Color.black.opacity(0.25 * min(1, pull))
+                Color.clear
+                    .contentShape(.rect)
                     .ignoresSafeArea()
                     .onTapGesture { openDrawer(false) }
                     .accessibilityHidden(true)
             }
             sea(places, index)
         }
-        // Values the player keeps to themselves may be in any room's nudges.
-        .environment(\.privateValues, model.sessions.flatMap(\.privateValues))
-        .task(id: needsRoom) { await pickRoom() }
-        .onChange(of: window.selectedRoom) {
-            if pull > 0 { openDrawer(false) }
+        .background { TidePalette(look: at.look, dark: scheme == .dark).page.ignoresSafeArea() }
+    }
+
+    @ViewBuilder private func pages(_ places: [TidePlace], _ index: Int) -> some View {
+        let open = pull > 0.5
+        if window.selectedRoom == nil {
+            ProgressView()
+        } else {
+            RoomPager(places: places, index: index, side: side, width: size.width, covered: covered)
+                .modifier(PageFade(pull: pull, swell: swell, space: space, line: lineHeight))
+                // Only this: the fade above follows the surface's own spring.
+                .animation(.easeInOut(duration: 0.3)) { $0.opacity(open ? 0.35 : 1) }
+                .accessibilityHidden(open)
         }
-        .onChange(of: asking?.id, initial: true) { ask() }
-        .sensoryFeedback(.selection, trigger: window.selectedRoom)
-        .sensoryFeedback(.impact(flexibility: .soft), trigger: pull > 0.5)
-        .sensoryFeedback(trigger: asking?.id) { _, id in id == nil ? nil : .warning }
-        .sensoryFeedback(trigger: window.room?.afterglow) { _, mood in mood == .happy ? .success : nil }
     }
 
     private struct Frame: Equatable {
@@ -103,17 +117,18 @@ struct TideView: View {
     /// Every room, home's first, in an order that keeps still.
     private var places: [TidePlace] {
         let several = model.sessions.count > 1
-        func place(_ session: Session, _ ref: RoomRef, _ name: String) -> TidePlace {
+        func place(_ session: Session, _ ref: RoomRef, _ name: String, _ kind: RoomKind?) -> TidePlace {
             TidePlace(
-                id: ref, name: name, assistant: session.account.assistantName, named: several,
+                id: ref, name: name, personal: kind == .personal, assistant: session.account.assistantName, named: several,
                 me: session.me?.player.id, look: session.look)
         }
         var all = model.sessions.flatMap { session in
-            session.rooms.inPlace.map { place(session, session.ref($0.room), $0.room.name) }
+            session.rooms.inPlace.map { place(session, session.ref($0.room), $0.room.name, $0.room.kind) }
         }
         // Opened from a notification or just made, before the list has it.
         if let ref = window.selectedRoom, !all.contains(where: { $0.id == ref }) {
-            all.append(place(at, ref, window.rooms[ref]?.state?.room?.name ?? ""))
+            let room = window.rooms[ref]?.state?.room
+            all.append(place(at, ref, room?.name ?? "", room?.kind))
         }
         return all
     }
@@ -166,13 +181,14 @@ struct TideView: View {
         return max(0, shape.lift + shape.height + 4 + lineHeight + 8)
     }
 
-    /// How high the composer's upper edge is above the keyboard, or the bottom of the screen without one.
-    private var surface: Double {
-        SeaShape(pull: 0, swell: 0, in: space).top(in: space) - (space.keyboard ? space.bottom : 0)
+    /// What the open drawer shows only the matches of.
+    private var query: String {
+        guard pull > 0.5, let room = window.room, room.draft != before else { return "" }
+        return room.draft.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func sea(_ places: [TidePlace], _ index: Int) -> some View {
-        Sea(pull: pull, swell: swell, space: space, tint: tint) {
+        Sea(pull: pull, swell: swell, space: space, look: at.look, secret: secret) {
             VStack(alignment: .leading, spacing: 4) {
                 drops(places)
                 StatusLineView(
@@ -187,20 +203,24 @@ struct TideView: View {
             Group {
                 if let room = window.room {
                     TideComposer(
-                        room: room, name: places.indices.contains(index) ? places[index].name : "",
-                        neighbour: neighbour(places, index)?.name, side: side, focused: $writing, field: $field,
-                        pan: pan(places, index))
+                        room: room, name: places.indices.contains(index) ? places[index].title : "",
+                        neighbour: neighbour(places, index)?.title, side: side, finding: pull > 0.5, focused: $writing,
+                        field: $field, pan: pan(places, index)
+                    ) {
+                        if pull > 0 { openDrawer(false) }
+                    }
                 } else {
-                    Color.clear.frame(height: 56)
+                    Color.clear.frame(height: 68)
                 }
             }
-            .padding(.top, SeaGrip.height - 4)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
         } drawer: {
             DrawerView(
                 coming: coming, homes: model.sessions, selected: window.selectedRoom, actions: actions,
-                hasRoom: window.room != nil,
+                hasRoom: window.room != nil, query: query, note: window.room?.locationNote(me: at.me?.player.id) ?? "",
                 go: { ref in
+                    // What was written to find it isn't a message.
+                    if !query.isEmpty { window.room?.draft = before }
                     openDrawer(false)
                     window.selectedRoom = ref
                 },
@@ -212,7 +232,6 @@ struct TideView: View {
                     openDrawer(false)
                     window.info = true
                 })
-            .padding(.top, 24)
             .accessibilityAction(.escape) { openDrawer(false) }
         } ask: {
             if let held {
@@ -221,11 +240,10 @@ struct TideView: View {
         }
     }
 
-    /// Orange while it asks, the app's colour while what is written stays private.
-    private var tint: Color? {
-        if swell > 0 { return .orange }
-        guard let room = window.room, room.secret, room.canBePrivate else { return nil }
-        return .accentColor
+    /// What is written is for the assistant alone.
+    private var secret: Bool {
+        guard let room = window.room, swell == 0 else { return false }
+        return room.secret && room.canBePrivate
     }
 
     /// Stop, while the round button sends or listens instead.
@@ -294,21 +312,22 @@ struct TideView: View {
     }
 
     private func approval(_ held: Held) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Later") { held.room.putOff.insert(held.approval.id) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .accessibilityHint(Text("Back to the message field"))
-            }
-            PendingApprovalCard(approval: held.approval, wants: { height in withAnimation(.smooth) { askHeight = height + 44 + 16 } }) { approve, inputs, always in
-                try await held.room.decide(held.approval, approve, inputs, always: always)
-            }
+        PendingApprovalCard(approval: held.approval, wants: { height in withAnimation(.smooth) { askHeight = height + 20 + 14 } }) { approve, inputs, always in
+            try await held.room.decide(held.approval, approve, inputs, always: always)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.top, 20)
+        .padding([.horizontal, .bottom], 14)
+        .overlay(alignment: .topTrailing) {
+            Button("Later") { held.room.putOff.insert(held.approval.id) }
+                .buttonStyle(.plain)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+                .padding(.top, 10)
+                .padding(.trailing, 20)
+                .accessibilityHint(Text("Back to the message field"))
+        }
     }
 
     // MARK: Going places
@@ -414,6 +433,22 @@ struct TideView: View {
             case nil: break
             }
         }
+    }
+}
+
+/// What the phone lets the player feel.
+private struct TideTouch: ViewModifier {
+    let room: RoomRef?
+    let open: Bool
+    let asking: String?
+    let afterglow: Mood?
+
+    func body(content: Content) -> some View {
+        content
+            .sensoryFeedback(.selection, trigger: room)
+            .sensoryFeedback(.impact(flexibility: .soft), trigger: open)
+            .sensoryFeedback(trigger: asking) { _, id in id == nil ? nil : .warning }
+            .sensoryFeedback(trigger: afterglow) { _, mood in mood == .happy ? .success : nil }
     }
 }
 #endif

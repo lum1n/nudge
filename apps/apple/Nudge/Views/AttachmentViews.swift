@@ -37,7 +37,8 @@ struct AttachButton: View {
             Button("Photos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
             Button("Files", systemImage: "doc") { choosingFiles = true }
         } label: {
-            Image(systemName: "paperclip")
+            Image(systemName: plain ? "plus" : "paperclip")
+                .fontWeight(plain ? .medium : .regular)
                 .frame(width: plain ? 44 : 24, height: plain ? 44 : 24)
                 .contentShape(.rect)
         }

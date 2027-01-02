@@ -6,11 +6,15 @@ import SwiftUI
 struct TidePlace: Identifiable, Equatable {
     let id: RoomRef
     var name: String
+    /// The player's own room, which goes by the assistant's name: there is no one else in it.
+    var personal: Bool
     var assistant: String
     /// Whether to say whose room it is: there are several assistants.
     var named: Bool
     var me: String?
     var look: RobotLook
+
+    var title: String { personal || name.isEmpty ? assistant : name }
 }
 
 /// The room on screen, and the ones beside it while a swipe goes there. Only those the window
@@ -68,6 +72,7 @@ private struct RoomPage: View, Equatable {
 
     var body: some View {
         content
+            .modifier(TideStyle(look: place.look))
             .sheet(isPresented: panel(\.info)) {
                 RoomInfoView(client: room.client, roomId: room.roomId, observed: room.observed)
             }
@@ -98,37 +103,28 @@ private struct RoomPage: View, Equatable {
         if let state = room.state, state.status == .gone {
             RoomGone(reason: state.reason)
         } else {
-            RoomTimeline(room: room, me: place.me, assistant: place.assistant, look: place.look) {
+            RoomTimeline(room: room, me: place.me, assistant: place.assistant, look: place.look, title: title) {
                 VStack(spacing: 12) {
                     AvatarView(mood: room.mood, appearance: place.look, size: 160, level: room.level)
                     Text("Say hello to \(place.assistant).").foregroundStyle(.secondary)
                 }
             }
-            .safeAreaBar(edge: .top) { title }
-            .safeAreaBar(edge: .bottom) { Color.clear.frame(height: covered).accessibilityHidden(true) }
+            // The conversation fades out a little above what covers it (`PageFade`).
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: covered + 14).allowsHitTesting(false).accessibilityHidden(true)
+            }
         }
     }
 
-    /// The room's name, and who told the assistant where they are; it opens the page about the room.
-    private var title: some View {
+    /// Whose room it is, over the conversation, and who told the assistant where they are.
+    private var title: RoomTitle {
         let note = room.locationNote(me: place.me)
-        let below = note.isEmpty && place.named ? place.assistant : note
-        return Button { window.info = true } label: {
-            VStack(spacing: 0) {
-                Text(room.state?.room?.name ?? place.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                if !below.isEmpty {
-                    Text(below).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 18)
-            .frame(minHeight: 44)
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .padding(.horizontal, 40)
-        .padding(.bottom, 4)
-        .accessibilityHint(Text("About this room"))
+        let others = (room.state?.room?.members ?? []).filter { $0.id != place.me }.map(\.displayName).formatted(.list(type: .and))
+        // With several assistants, whose room it is.
+        let below = place.personal ? "" : place.named ? place.assistant : others
+        var shown = place
+        if let name = room.state?.room?.name { shown.name = name }
+        return RoomTitle(text: shown.title, below: note.isEmpty ? below : note) { window.info = true }
     }
 }
 #endif

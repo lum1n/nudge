@@ -6,16 +6,21 @@ import SwiftUI
 /// one round button that sends, stops or listens. While the rooms are swiped, their names pass by
 /// in the text field.
 struct TideComposer: View {
+    @Environment(\.tide) private var tide
     @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var room: RoomModel
     let name: String
     /// The room a swipe goes to, and how far it has come, in rooms.
     var neighbour: String?
     var side = 0.0
+    /// The drawer is open: what is written looks for something in it, until it is sent.
+    var finding = false
     var focused: FocusState<Bool>.Binding
     /// Where the text is on the screen, for drags that start on it.
     @Binding var field: CGRect
     let pan: SeaPan
+    /// After something was sent.
+    var sent: () -> Void = {}
 
     private var action: ComposerAction {
         ComposerAction(dictating: room.dictation.phase != .idle, hasContent: room.hasContent, running: room.running)
@@ -51,7 +56,8 @@ struct TideComposer: View {
                     }
                 }
             }
-            .padding(6)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 12)
             .contentShape(.rect)
             .gesture(pan)
         }
@@ -59,17 +65,19 @@ struct TideComposer: View {
         .modifier(DictationUpkeep(room: room))
     }
 
-    private var attach: some View { AttachButton(drafts: room.attachments, plain: true).foregroundStyle(.secondary) }
+    private var attach: some View { AttachButton(drafts: room.attachments, plain: true) }
 
     private var placeholder: String {
-        isPrivate ? String(localized: "Private message") : String(localized: "Message in \(name)")
+        finding
+            ? String(localized: "Find, or ask")
+            : isPrivate ? String(localized: "Private message") : String(localized: "Message \(name)")
     }
 
     private var text: some View {
         let moving = side != 0
         let way = 180.0
         return ZStack(alignment: .leading) {
-            TextField("", text: $room.draft, prompt: Text(verbatim: moving ? "" : placeholder), axis: .vertical)
+            TextField("", text: $room.draft, prompt: Text(verbatim: moving ? "" : placeholder).foregroundStyle(.secondary), axis: .vertical)
                 .lineLimit(1...6)
                 .textFieldStyle(.plain)
                 .focused(focused)
@@ -107,8 +115,8 @@ struct TideComposer: View {
         if room.canBePrivate {
             Button { room.secret.toggle() } label: {
                 Image(systemName: room.secret ? "lock.fill" : "lock.open")
-                    .foregroundStyle(room.secret ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .frame(width: 44, height: 44)
+                    .background(room.secret ? fill : .clear, in: .circle)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -120,26 +128,33 @@ struct TideComposer: View {
     @ViewBuilder private var round: some View {
         switch action {
         case .dictate, .finishDictating:
-            MicButton(room: room, size: 44).background(.fill.tertiary, in: .capsule)
+            MicButton(room: room, size: 44).background(fill, in: .capsule)
         case .send:
-            Button(action: room.send) { circle("arrow.up", .accentColor) }
+            Button {
+                room.send()
+                sent()
+            } label: {
+                circle("arrow.up", tide?.onAccent ?? .white, on: tide?.accent ?? .accentColor)
+            }
                 .buttonStyle(.plain)
                 .disabled(room.nothingToSend)
                 .opacity(room.nothingToSend ? 0.4 : 1)
                 .accessibilityLabel("Send")
                 .keyboardShortcut(.return, modifiers: .command)
         case .stop:
-            Button(action: room.stop) { circle("stop.fill", .red) }
+            Button(action: room.stop) { circle("stop.fill", tide?.ink ?? .primary, on: fill) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
                 .keyboardShortcut(".", modifiers: .command)
         }
     }
 
-    private func circle(_ symbol: String, _ color: Color) -> some View {
+    private var fill: Color { tide?.fill ?? .primary.opacity(0.08) }
+
+    private func circle(_ symbol: String, _ ink: Color, on color: Color) -> some View {
         Image(systemName: symbol)
             .fontWeight(.semibold)
-            .foregroundStyle(.white)
+            .foregroundStyle(ink)
             .contentTransition(.symbolEffect(.replace))
             .frame(width: 44, height: 44)
             .background(color, in: .circle)

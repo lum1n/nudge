@@ -4,12 +4,15 @@ import SwiftUI
 /// A room's timeline as it streams, with this device's messages on their way, in both layouts.
 /// `blank` shows in a room with nothing said in it yet.
 struct RoomTimeline<Blank: View>: View {
+    @Environment(\.tide) private var tide
     let room: RoomModel
     let me: String?
     /// The assistant's display name, over its answers.
     let assistant: String
     /// How its robot looks.
     let look: RobotLook
+    /// Over the conversation, where no bar says which room it is.
+    var title: RoomTitle?
     @ViewBuilder let blank: Blank
 
     private var state: RoomState? { room.state }
@@ -22,6 +25,7 @@ struct RoomTimeline<Blank: View>: View {
                 // demand, and on iOS a LazyVStack pinned to the bottom re-estimates its rows'
                 // heights against the anchor until the app hangs.
                 VStack(alignment: .leading, spacing: 18) {
+                    title
                     if let state, state.canLoadEarlier || state.loadingEarlier {
                         Button {
                             Task { await room.observed?.loadEarlier() }
@@ -38,9 +42,16 @@ struct RoomTimeline<Blank: View>: View {
                     // Tool calls, nudges and ended approvals are in the activity.
                     let transcript = room.transcript
                     let days = transcript.dayStarts()
+                    // Tide says the time after a pause, rather than at each message.
+                    let breaks = tide == nil ? [:] : transcript.timeBreaks()
+                    let tools = tide == nil ? [:] : (state?.timeline ?? []).toolsUsed
                     ForEach(transcript, id: \.id) { item in
-                        if let day = days[item.id] { DayDivider(at: day) }
-                        TimelineRow(item: item, me: me, assistant: assistant, look: look)
+                        if tide != nil {
+                            if let time = breaks[item.id] { TimeBreak(at: time, day: days[item.id] != nil) }
+                        } else if let day = days[item.id] {
+                            DayDivider(at: day)
+                        }
+                        TimelineRow(item: item, me: me, assistant: assistant, look: look, tools: tools[item.id] ?? 0)
                     }
                     ForEach(room.queued, id: \.id) { message in
                         QueuedRow(message: message, mine: message.author == nil || message.author?.id == me)
@@ -52,10 +63,15 @@ struct RoomTimeline<Blank: View>: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottom)
                 }
-                .padding()
+                .padding(.horizontal, tide == nil ? 16 : 20)
+                .padding(.vertical, 16)
+                .lineSpacing(tide == nil ? 0 : 3)
                 .textSelection(.enabled)
             }
             .defaultScrollAnchor(.bottom)
+            // A short conversation starts under its title.
+            .defaultScrollAnchor(title == nil ? .bottom : .top, for: .alignment)
+            .scrollEdgeEffectHidden(tide != nil, for: .all)
             .scrollEdgeEffectStyle(.soft, for: .all)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: scrollKey) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
@@ -89,6 +105,31 @@ struct RoomTimeline<Blank: View>: View {
         case .text(let text), .reasoning(let text): text.count
         case .tool(let tool): (tool.output?.count ?? 0) + (tool.result?.count ?? 0)
         }
+    }
+}
+
+/// The room's name as the start of its conversation; it opens the page about the room.
+struct RoomTitle: View {
+    let text: String
+    let below: String
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text).font(.largeTitle.bold()).lineLimit(2)
+                if !below.isEmpty {
+                    Text(below).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 8)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHint(Text("About this room"))
     }
 }
 

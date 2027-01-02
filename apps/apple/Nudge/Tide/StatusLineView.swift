@@ -2,8 +2,10 @@ import Nudge
 import SwiftUI
 
 /// The line above the composer: the robot, one sentence on what matters now, and a dot for each
-/// room. The sentence goes to what it says; the button with the dots opens the drawer.
+/// room. The sentence goes to what it says; the dots open the drawer.
 struct StatusLineView: View {
+    @Environment(\.tide) private var tide
+    @Environment(\.privateValues) private var privateValues
     /// One room's dot.
     struct Dot: Identifiable, Equatable {
         let id: RoomRef
@@ -35,10 +37,21 @@ struct StatusLineView: View {
                 HStack(spacing: 9) {
                     AvatarView(mood: line == .offline ? .asleep : mood, appearance: look, size: 28, level: level)
                     sentence
+                        .modifier(Sheen(on: working))
                         .font(.subheadline.weight(.medium))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .contentTransition(.opacity)
+                        // The ribbon passes behind; a soft patch of the page keeps the words readable on it.
+                        .background {
+                            if let tide {
+                                RoundedRectangle(cornerRadius: 14)
+                                    .fill(tide.page.opacity(tide.dark ? 0.8 : 0.7))
+                                    .padding(.horizontal, -12)
+                                    .padding(.vertical, -6)
+                                    .blur(radius: 7)
+                            }
+                        }
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 44)
@@ -62,6 +75,8 @@ struct StatusLineView: View {
         .animation(.smooth, value: line)
     }
 
+    private var working: Bool { if case .working = line { true } else { false } }
+
     @ViewBuilder private var sentence: some View {
         switch line {
         case .offline: Text(problem ?? String(localized: "Offline. Reconnecting…"))
@@ -71,7 +86,9 @@ struct StatusLineView: View {
         case .next(let nudge):
             HStack(spacing: 4) {
                 if nudge.isPrivate { Image(systemName: "lock.fill").imageScale(.small).accessibilityLabel("Only you") }
-                InkText(String(localized: "Next: \(nudge.message), \(when(nudge.at))"), holds: false)
+                // Short enough that the time still shows.
+                let message = shortened(nudge.message, to: 34, values: privateValues)
+                InkText(String(localized: "Next: \(message), \(when(nudge.at))"), holds: false)
             }
         case .quiet: Text("Nothing is waiting").foregroundStyle(.secondary)
         }
@@ -105,13 +122,8 @@ struct StatusLineView: View {
                         .frame(width: 6 + 12 * near, height: 6)
                         .opacity(dot.waiting || dot.running ? 1 : 0.3 + 0.7 * near)
                 }
-                // Dots alone look like a page count; this says there is something to open.
-                Image(systemName: "chevron.up").font(.caption.weight(.bold)).padding(.leading, 3)
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
-            .background(.fill.secondary, in: .capsule)
-            .frame(minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -133,5 +145,26 @@ struct StatusLineView: View {
         return waiting == 0
             ? Text("\(dots[index].name), \(index + 1) of \(dots.count)")
             : Text("\(dots[index].name), \(index + 1) of \(dots.count), approvals wait in \(waiting)")
+    }
+}
+
+/// Light that passes over a text while something goes on.
+private struct Sheen: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        let still = !on || reduceMotion || PowerState.shared.low || scenePhase != .active
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { timeline in
+            let way = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) / 2
+            // From before the text's start to past its end.
+            let at = still ? -1 : way * 2 - 0.5
+            content.mask {
+                LinearGradient(
+                    colors: [.black, .black.opacity(0.4), .black],
+                    startPoint: UnitPoint(x: at - 0.35, y: 0.5), endPoint: UnitPoint(x: at + 0.35, y: 0.5))
+            }
+        }
     }
 }

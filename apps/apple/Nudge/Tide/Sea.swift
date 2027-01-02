@@ -11,8 +11,9 @@ struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, An
     var pull: Double
     var swell: Double
     var space: SeaSpace
-    /// Mixed into the glass, for a yes or a private message.
-    let tint: Color?
+    let look: RobotLook
+    /// Dark on a light page and light on a dark one, while what is written stays private.
+    let secret: Bool
     @ViewBuilder let line: Line
     /// The grabber along its upper edge, which says it can be pulled up.
     @ViewBuilder let grip: Grip
@@ -34,26 +35,24 @@ struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, An
         let shape = SeaShape(pull: pull, swell: swell, in: space)
         ZStack(alignment: .bottom) {
             line
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
+                .modifier(TideStyle(look: look))
                 .offset(y: -(shape.lift + shape.height + 4))
                 .opacity(shape.line)
                 .allowsHitTesting(shape.line > 0.5)
                 .accessibilityHidden(shape.line < 0.5)
-            surface(shape)
+            SeaSurface(shape: shape, secret: secret) { held(shape) }
+                .modifier(TideStyle(look: look, flipped: secret))
+                .animation(.smooth, value: secret)
                 .padding(.horizontal, shape.inset)
                 .offset(y: -shape.lift)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
-    private var backing: Color {
-        let page = Color(uiColor: .systemBackground)
-        return tint.map { page.mix(with: $0, by: 0.35) } ?? page
-    }
-
-    private func surface(_ shape: SeaShape) -> some View {
-        let outline = RoundedRectangle(cornerRadius: shape.radius, style: .continuous)
-        return Color.clear
+    /// What it holds: the composer along its upper edge, and under it the drawer it uncovers.
+    private func held(_ shape: SeaShape) -> some View {
+        Color.clear
             .frame(height: shape.height)
             // Laid out at its full height and uncovered from the top, so nothing in it moves about.
             .overlay(alignment: .top) {
@@ -63,6 +62,7 @@ struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, An
                         .frame(height: full)
                         .frame(height: max(0, min(full, shape.height - space.row)), alignment: .top)
                         .clipped()
+                        .padding(.top, space.row)
                         .opacity(shape.drawer)
                         .allowsHitTesting(pull > 0.5)
                         .accessibilityHidden(pull < 0.5)
@@ -77,7 +77,7 @@ struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, An
                         .accessibilityHidden(swell < 0.5)
                 }
             }
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: .top) {
                 row
                     .opacity(shape.row)
                     .allowsHitTesting(shape.row > 0.5)
@@ -89,10 +89,84 @@ struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, An
                     .allowsHitTesting(shape.row > 0.5)
                     .accessibilityHidden(shape.row < 0.5)
             }
+    }
+}
+
+/// The glass itself, in the colours around it.
+private struct SeaSurface<Held: View>: View {
+    @Environment(\.tide) private var tide
+    let shape: SeaShape
+    let secret: Bool
+    @ViewBuilder let held: Held
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: shape.radius, style: .continuous)
+        // More where there is more to read.
+        let veil = secret ? 0.87 : (tide?.dark == true ? 0.65 : 0.6) + 0.2 * max(shape.drawer, shape.ask)
+        held
+            .background((tide?.glass ?? .clear).opacity(veil))
             .clipShape(outline)
             .contentShape(outline)
-            // The page's colour in the glass keeps the text on it readable over the ribbon.
-            .glassEffect(.regular.tint(backing.opacity(0.5)), in: outline)
+            .glassEffect(.regular, in: outline)
+            .overlay { outline.strokeBorder(tide?.hairline ?? .clear).allowsHitTesting(false) }
+    }
+}
+
+/// Keeps the ribbon at the surface's upper edge as that moves.
+struct RibbonPlace<Ribbon: View>: View, Animatable {
+    var pull: Double
+    var swell: Double
+    var space: SeaSpace
+    @ViewBuilder let ribbon: Ribbon
+
+    nonisolated var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(pull, AnimatablePair(swell, space.ask)) }
+        set {
+            pull = newValue.first
+            swell = newValue.second.first
+            space.ask = newValue.second.second
+        }
+    }
+
+    var body: some View {
+        let shape = SeaShape(pull: pull, swell: swell, in: space)
+        ribbon
+            .frame(height: 560)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            // Its sheets start 170 above its lower edge, which is well below the composer's.
+            .offset(y: 122 - (shape.lift + shape.height - space.row))
+    }
+}
+
+/// Fades the conversation out under the clock and above the surface and its line, so nothing said
+/// crosses the ribbon.
+struct PageFade: ViewModifier, Animatable {
+    var pull: Double
+    var swell: Double
+    var space: SeaSpace
+    /// The height of the line above the surface.
+    let line: Double
+
+    nonisolated var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(pull, AnimatablePair(swell, space.ask)) }
+        set {
+            pull = newValue.first
+            swell = newValue.second.first
+            space.ask = newValue.second.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let shape = SeaShape(pull: pull, swell: swell, in: space)
+        content.mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 36)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 32)
+                Color.clear.frame(height: max(0, shape.lift + shape.height + 4 + line))
+            }
+            .padding(.top, -22)
+        }
     }
 }
 
@@ -102,16 +176,15 @@ struct SeaGrip: View {
     let pan: SeaPan
     let toggle: () -> Void
 
-    /// What the composer leaves free for it.
-    static let height = 14.0
+    private static var height: Double { 16 }
 
     var body: some View {
         Button(action: toggle) {
             Capsule()
-                .fill(.secondary)
-                .frame(width: 36, height: 5)
-                .padding(.top, 6)
-                .frame(maxWidth: .infinity, minHeight: open ? 32 : Self.height, alignment: .top)
+                .fill(.primary.opacity(0.25))
+                .frame(width: 36, height: 4)
+                .padding(.top, 5)
+                .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .top)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

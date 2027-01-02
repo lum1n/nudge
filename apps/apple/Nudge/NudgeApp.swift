@@ -82,6 +82,7 @@ struct RootView: View {
         .onChange(of: window.selectedRoom) { _, selected in room = selected }
         .onOpenURL { model.handle($0, in: window) }
         .environment(window)
+        .modifier(ThemeUpkeep())
     }
 }
 
