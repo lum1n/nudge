@@ -109,3 +109,20 @@ mod tests {
         assert!(connect(&url).await.is_err());
     }
 }
+
+/// A client for ordinary requests. On Android the system's certificate check needs a Java class
+/// set up by the app, and panics without it, so the roots are the built-in ones the sockets use.
+pub(crate) fn http_client() -> reqwest::Client {
+    #[cfg(target_os = "android")]
+    {
+        let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+            .iter()
+            .map(|der| reqwest::Certificate::from_der(der).expect("a built-in certificate"));
+        reqwest::Client::builder()
+            .tls_certs_only(roots)
+            .build()
+            .expect("an HTTP client")
+    }
+    #[cfg(not(target_os = "android"))]
+    reqwest::Client::new()
+}

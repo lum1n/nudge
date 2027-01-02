@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use url::Url;
 
-use crate::transport::send;
+use crate::transport::{http_client, send};
 
 /// Where a client keeps its token: in memory, a keychain, a file. `Api::pair` stores the token it
 /// gets, and every request reads it again, so a token set elsewhere is picked up.
@@ -100,7 +100,7 @@ pub struct Api {
 /// The assistants `server` hosts; needs no token.
 pub async fn list_assistants(server: &str) -> Result<AssistantsResponse, ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "a"]);
-    read(send(reqwest::Client::new().get(url)).await).await
+    read(send(http_client().get(url)).await).await
 }
 
 /// Registers a device with a push relay (`packages/relay`) and returns its handle, which servers
@@ -122,8 +122,7 @@ pub async fn register_with_relay(
         environment,
         account: None,
     };
-    let registered: Registered =
-        read(send(reqwest::Client::new().post(url).json(&device)).await).await?;
+    let registered: Registered = read(send(http_client().post(url).json(&device)).await).await?;
     Ok(registered.handle)
 }
 
@@ -137,7 +136,7 @@ impl Api {
         Ok(Api {
             base: endpoint(&parse_server(server)?, &["v1", "a", assistant]),
             tokens,
-            http: reqwest::Client::new(),
+            http: http_client(),
         })
     }
 
@@ -1057,7 +1056,7 @@ mod tests {
             let _ = socket.read(&mut request).await;
             socket.write_all(raw.as_bytes()).await.unwrap();
         });
-        checked(send(reqwest::Client::new().get(format!("http://{address}/"))).await)
+        checked(send(http_client().get(format!("http://{address}/"))).await)
             .await
             .unwrap_err()
     }

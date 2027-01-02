@@ -32,6 +32,9 @@ hyper-util.workspace = true
 http.workspace = true
 rustls.workspace = true
 
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs = "1"
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["process", "io-util"] }
 tokio-tungstenite.workspace = true

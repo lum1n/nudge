@@ -16,6 +16,7 @@ use url::Url;
 use crate::api::ApiError;
 use crate::protocol::ClientAction;
 use crate::server::setup_info;
+use crate::transport::http_client;
 
 /// The image a new server runs when the newest release can't be looked up: a Nudge release that
 /// updates itself after.
@@ -93,7 +94,7 @@ impl ExeDev {
         Ok(ExeDev {
             base: Url::parse(base).map_err(|_| ApiError::Address(base.to_owned()))?,
             token: token.trim().to_owned(),
-            http: reqwest::Client::new(),
+            http: http_client(),
             manifest: None,
         })
     }

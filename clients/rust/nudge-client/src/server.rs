@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use url::Url;
 
 use crate::api::{ApiError, TokenStore, checked, endpoint, parse_server, read};
-use crate::transport::send;
+use crate::transport::{http_client, send};
 
 /// The server's own API (ADR 11), for its owners: its assistants, the model keys set on it, who
 /// owns it and its updates. Signed in with a server token (`nudge_server_…`), which an owner gets
@@ -25,7 +25,7 @@ impl ServerApi {
         Ok(ServerApi {
             base: endpoint(&parse_server(server)?, &["v1", "server"]),
             tokens,
-            http: reqwest::Client::new(),
+            http: http_client(),
         })
     }
 
@@ -419,7 +419,7 @@ const NO_BODY: Option<&()> = None;
 /// the one-time code it printed goes with every other step.
 pub async fn setup_info(server: &str) -> Result<SetupInfoResponse, ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "setup"]);
-    read(send(reqwest::Client::new().get(url)).await).await
+    read(send(http_client().get(url)).await).await
 }
 
 /// Whether `code` is the setup code; a wrong one is a 401, and counts against a few tries.
@@ -428,7 +428,7 @@ pub async fn check_setup_code(server: &str, code: &str) -> Result<(), ApiError> 
     let body = SetupCodeRequest {
         code: code.to_owned(),
     };
-    checked(send(reqwest::Client::new().post(url).json(&body)).await)
+    checked(send(http_client().post(url).json(&body)).await)
         .await
         .map(drop)
 }
@@ -436,7 +436,7 @@ pub async fn check_setup_code(server: &str, code: &str) -> Result<(), ApiError> 
 /// Tries a provider's key with one tiny request; a 400 has the provider's answer.
 pub async fn check_setup_key(server: &str, body: &SetupKeyRequest) -> Result<(), ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "setup", "key"]);
-    checked(send(reqwest::Client::new().post(url).json(body)).await)
+    checked(send(http_client().post(url).json(body)).await)
         .await
         .map(drop)
 }
@@ -444,7 +444,7 @@ pub async fn check_setup_key(server: &str, body: &SetupKeyRequest) -> Result<(),
 /// Sets the server up; the answer has the player's token and the owner's server token.
 pub async fn set_up(server: &str, body: &SetupRequest) -> Result<SetupResponse, ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "setup"]);
-    read(send(reqwest::Client::new().post(url).json(body)).await).await
+    read(send(http_client().post(url).json(body)).await).await
 }
 
 /// Who can reach a server at its address: anyone (`Public`), only the same Wired network (`Wired`:
