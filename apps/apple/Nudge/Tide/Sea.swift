@@ -6,13 +6,16 @@ import UIKit
 /// The one glass surface at the bottom of the iPhone, and the line above it. It holds the composer;
 /// pulled up it is the drawer, and it grows into what waits for a yes. `SeaShape` says what it
 /// looks like on the way, so the finger and a spring move it alike.
-struct Sea<Line: View, Row: View, Drawer: View, Ask: View>: View, Animatable {
+struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, Animatable {
     /// How far it is pulled up to the drawer, and how far it has grown into an approval.
     var pull: Double
     var swell: Double
     var space: SeaSpace
+    /// Mixed into the glass, for a yes or a private message.
     let tint: Color?
     @ViewBuilder let line: Line
+    /// The grabber along its upper edge, which says it can be pulled up.
+    @ViewBuilder let grip: Grip
     @ViewBuilder let row: Row
     @ViewBuilder let drawer: Drawer
     @ViewBuilder let ask: Ask
@@ -41,6 +44,11 @@ struct Sea<Line: View, Row: View, Drawer: View, Ask: View>: View, Animatable {
                 .offset(y: -shape.lift)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private var backing: Color {
+        let page = Color(uiColor: .systemBackground)
+        return tint.map { page.mix(with: $0, by: 0.35) } ?? page
     }
 
     private func surface(_ shape: SeaShape) -> some View {
@@ -75,9 +83,40 @@ struct Sea<Line: View, Row: View, Drawer: View, Ask: View>: View, Animatable {
                     .allowsHitTesting(shape.row > 0.5)
                     .accessibilityHidden(shape.row < 0.5)
             }
+            .overlay(alignment: .top) {
+                grip
+                    .opacity(shape.row)
+                    .allowsHitTesting(shape.row > 0.5)
+                    .accessibilityHidden(shape.row < 0.5)
+            }
             .clipShape(outline)
             .contentShape(outline)
-            .glassEffect(tint.map { .regular.tint($0) } ?? .regular, in: outline)
+            // The page's colour in the glass keeps the text on it readable over the ribbon.
+            .glassEffect(.regular.tint(backing.opacity(0.5)), in: outline)
+    }
+}
+
+/// The grabber: it says the composer opens, and a tap opens or closes it.
+struct SeaGrip: View {
+    let open: Bool
+    let pan: SeaPan
+    let toggle: () -> Void
+
+    /// What the composer leaves free for it.
+    static let height = 14.0
+
+    var body: some View {
+        Button(action: toggle) {
+            Capsule()
+                .fill(.secondary)
+                .frame(width: 36, height: 5)
+                .padding(.top, 6)
+                .frame(maxWidth: .infinity, minHeight: open ? 32 : Self.height, alignment: .top)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .gesture(pan)
+        .accessibilityLabel(open ? "Close" : "Open rooms and actions")
     }
 }
 

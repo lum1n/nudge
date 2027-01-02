@@ -54,18 +54,20 @@ struct TideView: View {
                     size = $0.size
                     bottom = $0.bottom
                 }
+            // Behind the conversation, so its light never lies over what is said.
+            RibbonView(
+                mood: window.room?.mood ?? .idle, look: at.look, level: window.room?.level, offline: problem != nil,
+                surface: surface
+            )
+            .frame(height: 340)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
             if window.selectedRoom == nil {
                 ProgressView()
             } else {
                 RoomPager(places: places, index: index, side: side, width: size.width, covered: covered)
                     .accessibilityHidden(pull > 0.5)
             }
-            RibbonView(
-                mood: window.room?.mood ?? .idle, look: at.look, level: window.room?.level, offline: problem != nil
-            )
-            .frame(height: 340)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea(.container, edges: .bottom)
             if pull > 0 {
                 Color.black.opacity(0.25 * min(1, pull))
                     .ignoresSafeArea()
@@ -164,6 +166,11 @@ struct TideView: View {
         return max(0, shape.lift + shape.height + 4 + lineHeight + 8)
     }
 
+    /// How high the composer's upper edge is above the keyboard, or the bottom of the screen without one.
+    private var surface: Double {
+        SeaShape(pull: 0, swell: 0, in: space).top(in: space) - (space.keyboard ? space.bottom : 0)
+    }
+
     private func sea(_ places: [TidePlace], _ index: Int) -> some View {
         Sea(pull: pull, swell: swell, space: space, tint: tint) {
             VStack(alignment: .leading, spacing: 4) {
@@ -174,6 +181,8 @@ struct TideView: View {
                     stop: stop, tap: tapped, step: { step($0, places, index) })
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lineHeight = $0 }
+        } grip: {
+            SeaGrip(open: pull > 0.5, pan: pan(places, index)) { openDrawer(pull < 0.5) }
         } row: {
             Group {
                 if let room = window.room {
@@ -185,34 +194,25 @@ struct TideView: View {
                     Color.clear.frame(height: 56)
                 }
             }
+            .padding(.top, SeaGrip.height - 4)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
         } drawer: {
-            VStack(spacing: 0) {
-                Button { openDrawer(false) } label: {
-                    Capsule().fill(.secondary).frame(width: 36, height: 5)
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close")
-                .gesture(pan(places, index))
-                DrawerView(
-                    coming: coming, homes: model.sessions, selected: window.selectedRoom, actions: actions,
-                    hasRoom: window.room != nil,
-                    go: { ref in
-                        openDrawer(false)
-                        window.selectedRoom = ref
-                    },
-                    activity: {
-                        openDrawer(false)
-                        window.activity = true
-                    },
-                    info: {
-                        openDrawer(false)
-                        window.info = true
-                    })
-            }
-            .accessibilityAddTraits(.isModal)
+            DrawerView(
+                coming: coming, homes: model.sessions, selected: window.selectedRoom, actions: actions,
+                hasRoom: window.room != nil,
+                go: { ref in
+                    openDrawer(false)
+                    window.selectedRoom = ref
+                },
+                activity: {
+                    openDrawer(false)
+                    window.activity = true
+                },
+                info: {
+                    openDrawer(false)
+                    window.info = true
+                })
+            .padding(.top, 24)
             .accessibilityAction(.escape) { openDrawer(false) }
         } ask: {
             if let held {
@@ -223,9 +223,9 @@ struct TideView: View {
 
     /// Orange while it asks, the app's colour while what is written stays private.
     private var tint: Color? {
-        if swell > 0 { return .orange.opacity(0.18) }
+        if swell > 0 { return .orange }
         guard let room = window.room, room.secret, room.canBePrivate else { return nil }
-        return .accentColor.opacity(0.22)
+        return .accentColor
     }
 
     /// Stop, while the round button sends or listens instead.

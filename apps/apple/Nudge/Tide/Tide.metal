@@ -30,15 +30,16 @@ static float tideCloud(float2 p) {
 }
 
 /// Five sheets of light in the robot's colours `from` and `to`, `rise` high, `flow` along, lifted
-/// by the voice's `level`, and without colour as `grey` goes to 1.
+/// by the voice's `level`, and without colour as `grey` goes to 1. They stand on the composer, whose
+/// upper edge is `surface` above the bottom. What is above that is behind text, and stays faint.
 [[ stitchable ]] half4 tideRibbon(
     float2 position, half4 color, float4 bounds, half4 from, half4 to,
-    float rise, float flow, float level, float grey, float dark
+    float rise, float flow, float level, float grey, float dark, float surface
 ) {
     float2 p = position - bounds.xy;
     float2 size = bounds.zw;
     float x = p.x / size.x;
-    float base = size.y - 170.0;
+    float base = size.y - surface;
     float3 light = float3(0.0);
     float cover = 0.0;
     for (int i = 0; i < 5; i++) {
@@ -46,8 +47,8 @@ static float tideCloud(float2 p) {
         float t = flow + f * 1.9;
         float swell = 0.5 + 0.5 * sin(x * (2.0 + f * 0.37) + t * 0.55 + f * 0.8);
         float middle = (x - 0.5 + 0.12 * sin(t * 1.3)) * 2.6;
-        float voice = level * exp(-middle * middle) * (46.0 + f * 26.0);
-        float y = base - rise * (24.0 + f * 30.0) * swell - sin(x * 3.7 + t * 0.9 + f * 2.1) * (7.0 + rise * 13.0) - voice;
+        float voice = level * exp(-middle * middle) * (24.0 + f * 14.0);
+        float y = base - rise * (12.0 + f * 15.0) * swell - sin(x * 3.7 + t * 0.9 + f * 2.1) * (7.0 + rise * 13.0) - voice;
         float d = y - p.y;
         // It twists as a ribbon does: seen flat it is wide and faint, seen from the side a bright line.
         float twist = 0.5 + 0.5 * sin(x * 2.9 - t * 0.6 + f * 1.4);
@@ -60,7 +61,8 @@ static float tideCloud(float2 p) {
         light = light * (1.0 - a) + c * a;
         cover = cover + a * (1.0 - cover);
     }
-    float fade = smoothstep(0.0, 90.0, p.y) * smoothstep(0.0, 60.0, size.y - p.y);
+    float above = base - p.y;
+    float fade = mix(0.65, 0.18, smoothstep(-14.0, 0.0, above)) * (1.0 - smoothstep(50.0, 170.0, above));
     light = mix(light, float3(dot(light, float3(0.3, 0.6, 0.1))), grey);
     // A little grain, or the faint parts show as bands.
     light += (tideHash(p) - 0.5) * 0.02 * cover;

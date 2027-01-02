@@ -18,19 +18,21 @@ private struct TidePreview: View {
     @State private var actions = RoomActions()
     @FocusState private var writing: Bool
 
+    private var still: SeaPan { SeaPan(begins: { _, _ in false }, moved: { _ in }, ended: { _, _ in }) }
+
     var body: some View {
         GeometryReader { proxy in
             let space = SeaSpace(
                 height: proxy.size.height, bottom: proxy.safeAreaInsets.bottom, keyboard: proxy.safeAreaInsets.bottom > 120,
                 row: row, ask: ask)
             ZStack {
-                RoomTimeline(room: room, me: Sample.me.id, assistant: "Robin", look: .nudge) { EmptyView() }
-                    .safeAreaBar(edge: .bottom) { Color.clear.frame(height: 130) }
-                RibbonView(mood: room.mood, look: .nudge)
+                RibbonView(mood: room.mood, look: .nudge, surface: SeaShape(pull: 0, swell: 0, in: space).top(in: space) - (space.keyboard ? space.bottom : 0))
                     .frame(height: 340)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea(.container, edges: .bottom)
-                Sea(pull: pull, swell: swell, space: space, tint: swell > 0 ? .orange.opacity(0.18) : nil) {
+                RoomTimeline(room: room, me: Sample.me.id, assistant: "Robin", look: .nudge) { EmptyView() }
+                    .safeAreaBar(edge: .bottom) { Color.clear.frame(height: 130) }
+                Sea(pull: pull, swell: swell, space: space, tint: swell > 0 ? .orange : nil) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             ForEach(drops, id: \.1) { state, name in
@@ -41,16 +43,20 @@ private struct TidePreview: View {
                             line: line, mood: room.mood, look: .nudge, dots: Sample.dots, index: 0, side: side,
                             tap: { _ in }, step: { _ in })
                     }
+                } grip: {
+                    SeaGrip(open: pull > 0.5, pan: still) {}
                 } row: {
                     TideComposer(
                         room: room, name: "My room", neighbour: side == 0 ? nil : "Cabin", side: side, focused: $writing,
-                        field: $field, pan: SeaPan(begins: { _, _ in false }, moved: { _ in }, ended: { _, _ in })
+                        field: $field, pan: still
                     )
+                    .padding(.top, SeaGrip.height - 4)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { row = $0 }
                 } drawer: {
                     DrawerView(
                         coming: Sample.coming, homes: [], selected: nil, actions: actions, hasRoom: true, go: { _ in },
                         activity: {}, info: {})
+                        .padding(.top, 24)
                 } ask: {
                     PendingApprovalCard(approval: Sample.approval, wants: { ask = $0 + 32 }) { _, _, _ in }
                         .padding(16)
@@ -143,7 +149,7 @@ private struct TidePreview: View {
     TidePreview(room: Sample.room()).environment(\.dynamicTypeSize, .accessibility5)
 }
 
-#Preview("Dark, high contrast") {
+#Preview("Dark") {
     TidePreview(room: Sample.room()).preferredColorScheme(.dark)
 }
 #endif

@@ -3353,6 +3353,16 @@
         }
       }
     },
+    "Open rooms and actions" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpne rom og handlinger"
+          }
+        }
+      }
+    },
     "Open the room's browser to log in" : {
       "localizations" : {
         "nb" : {
@@ -3962,6 +3972,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rom"
+          }
+        }
+      }
+    },
+    "Rooms and actions" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rom og handlinger"
           }
         }
       }

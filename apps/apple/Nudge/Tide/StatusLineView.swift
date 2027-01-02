@@ -2,7 +2,7 @@ import Nudge
 import SwiftUI
 
 /// The line above the composer: the robot, one sentence on what matters now, and a dot for each
-/// room. The sentence goes to what it says; the dots open the drawer.
+/// room. The sentence goes to what it says; the button with the dots opens the drawer.
 struct StatusLineView: View {
     /// One room's dot.
     struct Dot: Identifiable, Equatable {
@@ -105,12 +105,17 @@ struct StatusLineView: View {
                         .frame(width: 6 + 12 * near, height: 6)
                         .opacity(dot.waiting || dot.running ? 1 : 0.3 + 0.7 * near)
                 }
+                // Dots alone look like a page count; this says there is something to open.
+                Image(systemName: "chevron.up").font(.caption.weight(.bold)).padding(.leading, 3)
             }
-            .frame(minWidth: 72, minHeight: 44, alignment: .trailing)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
+            .background(.fill.secondary, in: .capsule)
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Rooms"))
+        .accessibilityLabel(Text("Rooms and actions"))
         .accessibilityValue(value)
         .accessibilityHint(drawerOpen ? Text("Closes the drawer") : Text("Opens rooms and what is coming"))
         .accessibilityAdjustableAction { direction in
