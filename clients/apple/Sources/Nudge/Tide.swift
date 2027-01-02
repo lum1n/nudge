@@ -28,13 +28,16 @@ public struct SeaSpace: Equatable, Sendable {
     public var row: Double
     /// The height the approval would like.
     public var ask: Double
+    /// The height of the strip under the surface at rest, with the rooms' dots; 0 without one.
+    public var strip: Double
 
-    public init(height: Double, bottom: Double, keyboard: Bool, row: Double, ask: Double) {
+    public init(height: Double, bottom: Double, keyboard: Bool, row: Double, ask: Double, strip: Double = 0) {
         self.height = height
         self.bottom = bottom
         self.keyboard = keyboard
         self.row = row
         self.ask = ask
+        self.strip = strip
     }
 
     /// The tallest the drawer gets.
@@ -55,14 +58,16 @@ public struct SeaShape: Equatable, Sendable {
     public var row: Double
     public var drawer: Double
     public var ask: Double
-    /// And the line above it.
+    /// And the line above it, and the strip under it.
     public var line: Double
+    public var strip: Double
 
     /// The shape `pull` of the way to the drawer (0 at rest, 1 open, a little over when pulled past
     /// it) and `swell` of the way to an approval.
     public init(pull: Double, swell: Double, in space: SeaSpace) {
         let open = clamp(pull)
-        let resting = space.keyboard ? 8 : max(8 - space.bottom, -6)
+        // The strip takes the place of the gap of 8 there would be without it.
+        let resting = (space.keyboard ? 8 : max(8 - space.bottom, -6)) + max(0, space.strip - 8)
         let opened = space.keyboard ? 8 : 8 - space.bottom
         let low = mix(space.row, min(max(space.ask, 120), space.tallestAsk), swell)
         lift = mix(resting, opened, open)
@@ -75,6 +80,8 @@ public struct SeaShape: Equatable, Sendable {
         drawer = smooth((pull - 0.12) * 1.6)
         ask = smooth((swell - 0.35) * 1.8)
         line = 1 - smooth((pull - 0.55) * 2.6)
+        // Gone before the surface comes down over it.
+        strip = 1 - smooth(pull * 4)
     }
 
     /// How high its upper edge is above the bottom of the screen.

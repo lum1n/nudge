@@ -172,7 +172,9 @@ struct TideView: View {
 
     private var space: SeaSpace {
         // The home indicator takes some 34 points; more than this is a keyboard.
-        SeaSpace(height: size.height, bottom: bottom, keyboard: bottom > 120, row: rowHeight, ask: askHeight)
+        SeaSpace(height: size.height, bottom: bottom, keyboard: bottom > 120, row: rowHeight, ask: askHeight,
+            // With one room there is nowhere to swipe to.
+            strip: entries.count > 1 ? RoomDots.height : 0)
     }
 
     /// The height the surface at rest or grown, and the line, take from the conversation.
@@ -193,10 +195,14 @@ struct TideView: View {
                 drops(places)
                 StatusLineView(
                     line: line, problem: problem, mood: window.room?.mood ?? .idle, look: at.look,
-                    level: window.room?.level, dots: dots, index: index, side: side, drawerOpen: pull > 0.5,
-                    stop: stop, tap: tapped, step: { step($0, places, index) })
+                    level: window.room?.level, stop: stop, tap: tapped)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lineHeight = $0 }
+        } strip: {
+            if space.strip > 0 {
+                RoomDots(dots: dots, index: index, side: side, open: { openDrawer(true) }, step: { step($0, places, index) })
+                    .gesture(pan(places, index))
+            }
         } grip: {
             SeaGrip(open: pull > 0.5, pan: pan(places, index)) { openDrawer(pull < 0.5) }
         } row: {
@@ -252,7 +258,7 @@ struct TideView: View {
         return room.stop
     }
 
-    private var dots: [StatusLineView.Dot] {
+    private var dots: [RoomDots.Dot] {
         let work = Dictionary(entries.map { ($0.ref, $0.entry) }, uniquingKeysWith: { a, _ in a })
         return places.map { place in
             let entry = work[place.id]

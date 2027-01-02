@@ -1,35 +1,20 @@
 import Nudge
 import SwiftUI
 
-/// The line above the composer: the robot, one sentence on what matters now, and a dot for each
-/// room. The sentence goes to what it says; the dots open the drawer.
+/// The line above the composer: the robot, and one sentence on what matters now. A tap goes to what
+/// it says.
 struct StatusLineView: View {
     @Environment(\.tide) private var tide
     @Environment(\.privateValues) private var privateValues
-    /// One room's dot.
-    struct Dot: Identifiable, Equatable {
-        let id: RoomRef
-        var name: String
-        var running: Bool
-        var waiting: Bool
-    }
-
     let line: StatusLine<RoomRef>
     /// What is wrong with the connection, when the line says it is.
     var problem: String?
     let mood: Mood
     let look: RobotLook
     var level: (@MainActor () -> Double)?
-    let dots: [Dot]
-    let index: Int
-    /// How far a swipe has moved the rooms, in rooms.
-    var side = 0.0
-    var drawerOpen = false
     /// Stops the answer, when the composer's own button does something else.
     var stop: (() -> Void)?
     let tap: (StatusLine<RoomRef>.Tap) -> Void
-    /// Goes to the room this many places on; for those who can't swipe.
-    let step: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 4) {
@@ -70,7 +55,6 @@ struct StatusLineView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
-            rooms
         }
         .animation(.smooth, value: line)
     }
@@ -109,11 +93,33 @@ struct StatusLineView: View {
         case nil: Text(verbatim: "")
         }
     }
+}
+
+/// A dot for each room, in a thin strip under the composer. Swiping it goes from room to room, as on
+/// the composer, and a tap opens the drawer.
+struct RoomDots: View {
+    /// One room's dot.
+    struct Dot: Identifiable, Equatable {
+        let id: RoomRef
+        var name: String
+        var running: Bool
+        var waiting: Bool
+    }
+
+    static let height = 18.0
+
+    let dots: [Dot]
+    let index: Int
+    /// How far a swipe has moved the rooms, in rooms.
+    var side = 0.0
+    let open: () -> Void
+    /// Goes to the room this many places on; for those who can't swipe.
+    let step: (Int) -> Void
 
     /// The dots nearest the room on screen: with many rooms the drawer is the way.
-    private var rooms: some View {
+    var body: some View {
         let first = max(0, min(index - 3, dots.count - 7))
-        return Button { tap(.drawer) } label: {
+        return Button { open() } label: {
             HStack(spacing: 5) {
                 ForEach(Array(dots.enumerated().dropFirst(first).prefix(7)), id: \.element.id) { place, dot in
                     let near = max(0, 1 - abs(Double(place - index) - side))
@@ -123,13 +129,14 @@ struct StatusLineView: View {
                         .opacity(dot.waiting || dot.running ? 1 : 0.3 + 0.7 * near)
                 }
             }
-            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .padding(.horizontal, 24)
+            .frame(minWidth: 140, minHeight: Self.height)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Rooms and actions"))
         .accessibilityValue(value)
-        .accessibilityHint(drawerOpen ? Text("Closes the drawer") : Text("Opens rooms and what is coming"))
+        .accessibilityHint(Text("Opens rooms and what is coming"))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: step(1)

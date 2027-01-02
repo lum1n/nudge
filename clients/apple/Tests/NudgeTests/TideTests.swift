@@ -306,4 +306,18 @@ final class PrivateTextTests: XCTestCase {
         let text = "Ann ⟦NAME3⟧ — Ann, Annes  ann\n⟦X"
         XCTAssertEqual(privateRuns(text, values: ["Ann", "Annes  ann"]).map(\.text).joined(), text)
     }
+
+    func testTheStripLiftsTheSurfaceOnlyAtRest() {
+        for (bottom, keyboard, lift) in [(34.0, false, 4.0), (0, false, 18), (330, true, 18)] {
+            let space = SeaSpace(height: 700, bottom: bottom, keyboard: keyboard, row: 68, ask: 260, strip: 18)
+            var plain = space
+            plain.strip = 0
+            let rest = SeaShape(pull: 0, swell: 0, in: space)
+            XCTAssertEqual(rest.lift, lift)
+            XCTAssertEqual(rest.strip, 1)
+            let open = SeaShape(pull: 1, swell: 0, in: space)
+            XCTAssertEqual(open.lift, SeaShape(pull: 1, swell: 0, in: plain).lift)
+            XCTAssertEqual(open.strip, 0)
+        }
+    }
 }

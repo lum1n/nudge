@@ -1173,16 +1173,6 @@
         }
       }
     },
-    "Closes the drawer" : {
-      "localizations" : {
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lukker skuffen"
-          }
-        }
-      }
-    },
     "Colours" : {
       "localizations" : {
         "nb" : {

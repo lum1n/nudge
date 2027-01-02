@@ -6,7 +6,7 @@ import UIKit
 /// The one glass surface at the bottom of the iPhone, and the line above it. It holds the composer;
 /// pulled up it is the drawer, and it grows into what waits for a yes. `SeaShape` says what it
 /// looks like on the way, so the finger and a spring move it alike.
-struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, Animatable {
+struct Sea<Line: View, Strip: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, Animatable {
     /// How far it is pulled up to the drawer, and how far it has grown into an approval.
     var pull: Double
     var swell: Double
@@ -15,6 +15,8 @@ struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, An
     /// Dark on a light page and light on a dark one, while what is written stays private.
     let secret: Bool
     @ViewBuilder let line: Line
+    /// Under it at rest, `SeaSpace.strip` high.
+    @ViewBuilder let strip: Strip
     /// The grabber along its upper edge, which says it can be pulled up.
     @ViewBuilder let grip: Grip
     @ViewBuilder let row: Row
@@ -41,6 +43,13 @@ struct Sea<Line: View, Grip: View, Row: View, Drawer: View, Ask: View>: View, An
                 .opacity(shape.line)
                 .allowsHitTesting(shape.line > 0.5)
                 .accessibilityHidden(shape.line < 0.5)
+            strip
+                .frame(height: space.strip)
+                .modifier(TideStyle(look: look))
+                .offset(y: space.strip - shape.lift)
+                .opacity(shape.strip)
+                .allowsHitTesting(shape.strip > 0.5)
+                .accessibilityHidden(shape.strip < 0.5)
             SeaSurface(shape: shape, secret: secret) { held(shape) }
                 .modifier(TideStyle(look: look, flipped: secret))
                 .animation(.smooth, value: secret)

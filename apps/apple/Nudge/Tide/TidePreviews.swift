@@ -25,7 +25,7 @@ private struct TidePreview: View {
         GeometryReader { proxy in
             let space = SeaSpace(
                 height: proxy.size.height, bottom: proxy.safeAreaInsets.bottom, keyboard: proxy.safeAreaInsets.bottom > 120,
-                row: row, ask: ask)
+                row: row, ask: ask, strip: RoomDots.height)
             ZStack {
                 RibbonPlace(pull: pull, swell: swell, space: space) { RibbonView(mood: room.mood, look: .nudge) }
                 RoomTimeline(
@@ -44,9 +44,10 @@ private struct TidePreview: View {
                             }
                         }
                         StatusLineView(
-                            line: line, mood: room.mood, look: .nudge, dots: Sample.dots, index: 0, side: side,
-                            tap: { _ in }, step: { _ in })
+                            line: line, mood: room.mood, look: .nudge, tap: { _ in })
                     }
+                } strip: {
+                    RoomDots(dots: Sample.dots, index: 0, side: side, open: {}, step: { _ in })
                 } grip: {
                     SeaGrip(open: pull > 0.5, pan: still) {}
                 } row: {
@@ -77,7 +78,7 @@ private struct TidePreview: View {
     static let me = Player(id: "me", displayName: "Kari", address: nil)
     static let cabin = RoomRef(account: "preview", room: "cabin")
 
-    static let dots: [StatusLineView.Dot] = [
+    static let dots: [RoomDots.Dot] = [
         .init(id: RoomRef(account: "preview", room: "mine"), name: "My room", running: false, waiting: false),
         .init(id: cabin, name: "Cabin", running: true, waiting: false),
         .init(id: RoomRef(account: "preview", room: "lobby"), name: "Lobby", running: false, waiting: true),
