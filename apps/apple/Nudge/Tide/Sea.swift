@@ -130,11 +130,14 @@ struct RibbonPlace<Ribbon: View>: View, Animatable {
 
     var body: some View {
         let shape = SeaShape(pull: pull, swell: swell, in: space)
-        ribbon
-            .frame(height: 560)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            // Its sheets start 170 above its lower edge, which is well below the composer's.
-            .offset(y: 122 - (shape.lift + shape.height - space.row))
+        // An overlay, as it is taller than what the keyboard leaves: in the layout it would push the
+        // composer down behind the keyboard.
+        Color.clear.overlay(alignment: .bottom) {
+            ribbon
+                .frame(height: 560)
+                // Its sheets start 170 above its lower edge, which is well below the composer's.
+                .offset(y: 122 - (shape.lift + shape.height - space.row))
+        }
     }
 }
 

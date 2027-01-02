@@ -77,7 +77,7 @@ struct TideComposer: View {
         let moving = side != 0
         let way = 180.0
         return ZStack(alignment: .leading) {
-            TextField("", text: $room.draft, prompt: Text(verbatim: moving ? "" : placeholder).foregroundStyle(.secondary), axis: .vertical)
+            TextField("", text: $room.draft, prompt: Text(verbatim: moving ? "" : placeholder).foregroundStyle(tide?.dim ?? .secondary), axis: .vertical)
                 .lineLimit(1...6)
                 .textFieldStyle(.plain)
                 .focused(focused)
