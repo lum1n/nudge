@@ -4,6 +4,7 @@
 package app.nudge
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
@@ -48,6 +49,7 @@ import nudge.ffi.Reach
 import nudge.ffi.RoomListUpdate
 import nudge.ffi.SetupChoices
 import nudge.ffi.WiredStatus
+import nudge.ffi.refreshWired
 import nudge.ffi.listAssistants
 import nudge.ffi.newDeviceKey
 import nudge.ffi.reach
@@ -601,18 +603,29 @@ class AppModel(private val context: Context) {
         forget(session)
     }
 
+    /** When the app last left the screen, on the clock that runs while the phone sleeps. */
+    private var backgroundSince: Long? = null
+
     /** The socket is closed while the app is in the background, so the server pushes instead. */
     fun setForeground(foreground: Boolean) {
         this.foreground = foreground
-        for (session in sessions()) {
-            if (foreground) {
-                session.client.connect()
-                session.client.retryNow()
-            } else {
-                session.client.disconnect()
+        if (foreground) {
+            // Not at the start: the first requests are on their way already.
+            val away = backgroundSince?.let { SystemClock.elapsedRealtime() - it } ?: 0
+            scope.launch {
+                // A phone that slept or changed networks is on a Wired connection that goes nowhere.
+                if (away > WIRED_STALE_MS && servers.device.value != null) refreshWired()
+                if (!this@AppModel.foreground) return@launch
+                for (session in sessions()) {
+                    session.client.connect()
+                    session.client.retryNow()
+                }
+                syncPlaces()
             }
+        } else {
+            backgroundSince = SystemClock.elapsedRealtime()
+            for (session in sessions()) session.client.disconnect()
         }
-        if (foreground) scope.launch { syncPlaces() }
         location.setForeground(foreground)
         // On leaving too: a reminder set just now is watched from then on.
         scope.launch { geofences.sync() }
@@ -898,6 +911,8 @@ class AppModel(private val context: Context) {
     }
 
     private companion object {
+        /** Away this long, the phone may have slept. */
+        const val WIRED_STALE_MS = 20_000L
         const val PLACES = "places"
         const val STANDALONE = "standalone"
     }

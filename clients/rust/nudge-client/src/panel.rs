@@ -175,13 +175,10 @@ async fn session(
     listener: &dyn PanelListener,
     commands: &mut mpsc::UnboundedReceiver<PanelCommand>,
 ) -> Ended {
-    let connecting = tokio::time::timeout(
-        Duration::from_secs(20),
-        tokio_tungstenite::connect_async(url.as_str()),
-    );
+    let connecting = tokio::time::timeout(Duration::from_secs(20), crate::transport::connect(url));
     let mut socket = match connecting.await {
-        Ok(Ok((socket, _))) => socket,
-        Ok(Err(error)) => return Ended::Failed(1006, error.to_string()),
+        Ok(Ok(socket)) => socket,
+        Ok(Err(error)) => return Ended::Failed(1006, error),
         Err(_) => return Ended::Failed(1006, "Timed out".into()),
     };
     let hello = json!({ "type": "hello", "token": token }).to_string();

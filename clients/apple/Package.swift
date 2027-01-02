@@ -16,6 +16,8 @@ let ffi: Target = .binaryTarget(name: "NudgeFFIC", path: "NudgeFFIC.xcframework"
 let linkLibrary: [LinkerSetting] = [
     .linkedFramework("SystemConfiguration"), .linkedFramework("Accelerate"), .linkedFramework("Metal"),
     .linkedFramework("MetalKit"), .linkedFramework("Foundation"), .linkedLibrary("c++"),
+    // Wired: certificates, and the system's DNS servers.
+    .linkedFramework("Security"), .linkedLibrary("resolv"),
 ]
 #endif
 

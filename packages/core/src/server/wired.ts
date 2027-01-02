@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
@@ -24,7 +25,8 @@ export type WiredState = {
    * the name it takes when turned on or joining, unless the owner picks another.
    */
   readonly name?: string;
-  readonly members?: { name: string; anchor: boolean }[];
+  /** `device`: a person's phone or computer, let in by `inviteDevice`. */
+  readonly members?: { name: string; anchor: boolean; device?: boolean }[];
   readonly relays?: string[];
   /** The relay this server serves, at its public address. */
   readonly relay?: string;
@@ -62,15 +64,23 @@ export function isWiredName(name: string): boolean {
   return name !== "" && wiredName(name) === name;
 }
 
+/** The tag of the devices `inviteDevice` lets in, which the root signs. */
+const DEVICE_TAG = "device";
+
+/** How long a device has to join with its invite, in seconds. */
+const DEVICE_INVITE_SECONDS = 10 * 60;
+
 /** The parts of `@wired/node` this uses. */
 export type WiredNode = {
   readonly name: string;
   readonly invite: string;
   readonly isRoot: boolean;
-  members(): { name: string; anchor: boolean }[];
+  members(): { name: string; anchor: boolean; tags: string[] }[];
   relays(): { url: string }[];
   readonly servedRelay: { url: string; localAddr: string } | null;
   addRelay(url: string): void;
+  /** On the root: an invite limited in uses and time, for a node of that name only. */
+  createInvite(options: { name: string; uses: number; expiresIn: number; tags: string[] }): string;
   /** On the root: removes a node, denying its key; answers with the new invite. */
   revoke(name: string): string;
   dial(target: string): Promise<Duplex>;
@@ -339,7 +349,35 @@ export class ServerWired {
   }
 
   /**
-   * On the root: removes the server called `name` from the network, as when it was deleted. Its
+   * On the root: lets a device of an owner's in, so its app reaches this server from anywhere with
+   * no VPN. It joins under a name made from `label` (`Ann's iPhone` → `ann-s-iphone-3f2a`), which
+   * only this invite's one use can take. Unlike the network's own invite, it adds nothing else.
+   */
+  async inviteDevice(label: string): Promise<{ invite: string; name: string; server: string }> {
+    await this.starting?.catch(() => {});
+    const node = this.node;
+    if (node === undefined || !node.isRoot)
+      throw new WiredError("Only the server that holds the network can let devices in");
+    if (node.relays().length === 0)
+      throw new WiredError(
+        "No server with a public address is in this network yet, so a device couldn't reach it from elsewhere. Join one first.",
+      );
+    // Random, so the same phone set up again isn't taken for the member it was before.
+    const suffix = `-${randomBytes(3).toString("hex")}`;
+    const base = wiredName(label.normalize("NFKD").replace(/\p{M}/gu, ""));
+    const name = wiredName(base.slice(0, 63 - suffix.length)) + suffix;
+    const invite = node.createInvite({
+      name,
+      uses: 1,
+      expiresIn: DEVICE_INVITE_SECONDS,
+      tags: [DEVICE_TAG],
+    });
+    return { invite, name, server: node.name };
+  }
+
+  /**
+   * On the root: removes the server or device called `name` from the network, as when it was
+   * deleted or lost. Its
    * key is refused from then on, and the name is free for a new server.
    */
   async remove(name: string): Promise<WiredState> {
@@ -419,7 +457,11 @@ export class ServerWired {
     return {
       state: node.isRoot ? "root" : "member",
       name: node.name,
-      members: node.members().map(({ name, anchor }) => ({ name, anchor })),
+      members: node.members().map(({ name, anchor, tags }) => ({
+        name,
+        anchor,
+        ...(tags.includes(DEVICE_TAG) ? { device: true } : {}),
+      })),
       relays: node.relays().map((r) => r.url),
       ...(served === null ? {} : { relay: served.url }),
     };

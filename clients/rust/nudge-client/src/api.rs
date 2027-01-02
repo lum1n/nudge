@@ -6,6 +6,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use url::Url;
 
+use crate::transport::{http_client, send};
+
 /// Where a client keeps its token: in memory, a keychain, a file. `Api::pair` stores the token it
 /// gets, and every request reads it again, so a token set elsewhere is picked up.
 pub trait TokenStore: Send + Sync {
@@ -98,7 +100,7 @@ pub struct Api {
 /// The assistants `server` hosts; needs no token.
 pub async fn list_assistants(server: &str) -> Result<AssistantsResponse, ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "a"]);
-    read(reqwest::Client::new().get(url).send().await).await
+    read(send(http_client().get(url)).await).await
 }
 
 /// Registers a device with a push relay (`packages/relay`) and returns its handle, which servers
@@ -120,8 +122,7 @@ pub async fn register_with_relay(
         environment,
         account: None,
     };
-    let registered: Registered =
-        read(reqwest::Client::new().post(url).json(&device).send().await).await?;
+    let registered: Registered = read(send(http_client().post(url).json(&device)).await).await?;
     Ok(registered.handle)
 }
 
@@ -135,7 +136,7 @@ impl Api {
         Ok(Api {
             base: endpoint(&parse_server(server)?, &["v1", "a", assistant]),
             tokens,
-            http: reqwest::Client::new(),
+            http: http_client(),
         })
     }
 
@@ -230,19 +231,18 @@ impl Api {
             )
             .header(reqwest::header::CONTENT_TYPE, mime)
             .body(bytes);
-        read(request.send().await).await
+        read(send(request).await).await
     }
 
     /// An attachment's bytes; 404 for one the caller may not see, 410 for a removed one.
     pub async fn attachment(&self, room: &str, attachment: &str) -> Result<Vec<u8>, ApiError> {
         let response = checked(
-            self.build(
+            send(self.build(
                 Method::GET,
                 &["rooms", room, "attachments", attachment],
                 &[],
                 NO_BODY,
-            )
-            .send()
+            ))
             .await,
         )
         .await?;
@@ -897,7 +897,7 @@ impl Api {
         query: &[(&str, &str)],
         body: Option<&impl Serialize>,
     ) -> Result<T, ApiError> {
-        read(self.build(method, path, query, body).send().await).await
+        read(send(self.build(method, path, query, body)).await).await
     }
 
     /// A request answered with 204 No Content.
@@ -908,7 +908,7 @@ impl Api {
         query: &[(&str, &str)],
         body: Option<&impl Serialize>,
     ) -> Result<(), ApiError> {
-        checked(self.build(method, path, query, body).send().await)
+        checked(send(self.build(method, path, query, body)).await)
             .await
             .map(drop)
     }
@@ -956,9 +956,9 @@ pub(crate) fn endpoint(base: &Url, segments: &[&str]) -> Url {
 }
 
 pub(crate) async fn checked(
-    response: reqwest::Result<reqwest::Response>,
+    response: Result<reqwest::Response, ApiError>,
 ) -> Result<reqwest::Response, ApiError> {
-    let response = response.map_err(|error| ApiError::Network(error.to_string()))?;
+    let response = response?;
     let status = response.status();
     if status.is_success() {
         return Ok(response);
@@ -1005,7 +1005,7 @@ pub(crate) fn error_for(
 }
 
 pub(crate) async fn read<T: DeserializeOwned>(
-    response: reqwest::Result<reqwest::Response>,
+    response: Result<reqwest::Response, ApiError>,
 ) -> Result<T, ApiError> {
     let response = checked(response).await?;
     if response.status() == StatusCode::NO_CONTENT {
@@ -1056,7 +1056,7 @@ mod tests {
             let _ = socket.read(&mut request).await;
             socket.write_all(raw.as_bytes()).await.unwrap();
         });
-        checked(reqwest::get(format!("http://{address}/")).await)
+        checked(send(http_client().get(format!("http://{address}/"))).await)
             .await
             .unwrap_err()
     }

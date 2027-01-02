@@ -1499,7 +1499,16 @@ export const WiredState = Type.Object({
    * it takes when turned on or joining, unless the owner picks another.
    */
   name: Type.Optional(Type.String()),
-  members: Type.Optional(Type.Array(Type.Object({ name: Type.String(), anchor: Type.Boolean() }))),
+  /** `device`: a person's phone or computer, which joined through `POST /server/wired/devices`. */
+  members: Type.Optional(
+    Type.Array(
+      Type.Object({
+        name: Type.String(),
+        anchor: Type.Boolean(),
+        device: Type.Optional(Type.Boolean()),
+      }),
+    ),
+  ),
   /** The network's relays: public addresses of servers every server reaches the others through. */
   relays: Type.Optional(Type.Array(Type.String())),
   /** The relay this server serves, at its public address. */
@@ -1539,6 +1548,23 @@ export type WiredJoinRequest = Static<typeof WiredJoinRequest>;
 /** The invite the new server joins with, in `NUDGE_WIRED_INVITE`. It is a credential. */
 export const WiredRelayResponse = Type.Object({ invite: Type.String() });
 export type WiredRelayResponse = Static<typeof WiredRelayResponse>;
+
+/** Lets a device of the owner's into the network, called after `name`, such as `Ann's iPhone`. */
+export const WiredDeviceRequest = Type.Object({
+  name: Type.String({ minLength: 1, maxLength: 100 }),
+});
+export type WiredDeviceRequest = Static<typeof WiredDeviceRequest>;
+
+/**
+ * What the device joins with. `invite` is a credential: it lets in one node, called `name`, within
+ * ten minutes. The device then reaches this server's API as service `nudge` of the node `server`.
+ */
+export const WiredDeviceResponse = Type.Object({
+  invite: Type.String(),
+  name: Type.String(),
+  server: Type.String(),
+});
+export type WiredDeviceResponse = Static<typeof WiredDeviceResponse>;
 
 /**
  * A model request that failed, as owners see it: the provider's answer with placeholders where
@@ -1892,6 +1918,8 @@ export const SCHEMAS = {
   WiredJoinRequest,
   WiredRelayRequest,
   WiredRelayResponse,
+  WiredDeviceRequest,
+  WiredDeviceResponse,
   ModelErrorShown,
   ServerInfoResponse,
   HealthResponse,

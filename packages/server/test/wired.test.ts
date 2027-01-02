@@ -247,6 +247,57 @@ describe.skipIf(wired === undefined)("Wired between servers", () => {
     expect(await joined(second)).toMatchObject({ state: "member", name: "robin" });
   }, 200_000);
 
+  it("home lets one device in per invite, and takes it out again", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "nudge-wired-"));
+    cleanup.push(() => rm(dir, { recursive: true, force: true }));
+    const home = new ServerWired({ dir: join(dir, "home"), publicUrl: () => undefined });
+    const homeApi = await serveNudge({ assistants: new Map(), port: 0 });
+    cleanup.push(
+      () => homeApi.close(),
+      () => home.stop(),
+    );
+    await expect(home.inviteDevice("phone")).rejects.toThrow(/Only the server/);
+    await home.enableRoot(addr(homeApi), "home");
+    // Without a relay, a device away from home couldn't find its way back.
+    await expect(home.inviteDevice("phone")).rejects.toThrow(/public address/);
+
+    const relayUrl = `http://127.0.0.1:${await freePort()}`;
+    const robin = new ServerWired({
+      dir: join(dir, "robin"),
+      publicUrl: () => relayUrl,
+      relayBind: new URL(relayUrl).host,
+    });
+    await robin.load();
+    cleanup.push(() => robin.stop());
+    await robin.join(await home.addRelay(relayUrl), addr(homeApi), { name: "robin" });
+    await until(() => robin.state().state !== "starting");
+
+    const invited = await home.inviteDevice("Bjørg's iPhone 17 Pro");
+    expect(invited).toMatchObject({ server: "home", invite: expect.stringMatching(/^wired1/) });
+    expect(invited.name).toMatch(/^[a-z0-9-]+-iphone-17-pro-[0-9a-f]{6}$/);
+    const { Node } = (await loadWired())!;
+    const join_ = (name: string, sub: string) =>
+      Node.join({ name, invite: invited.invite, stateDir: join(dir, sub) });
+    // The invite is for that name only, and once.
+    await expect(join_("someone-else", "other")).rejects.toThrow();
+    const phone = await join_(invited.name, "phone");
+    cleanup.push(() => phone.close());
+    (await phone.dial("nudge@home")).destroy();
+    await expect(join_(invited.name, "again")).rejects.toThrow();
+    expect(home.state().members).toEqual(
+      expect.arrayContaining([
+        { name: "home", anchor: true },
+        { name: "robin", anchor: false },
+        { name: invited.name, anchor: false, device: true },
+      ]),
+    );
+
+    // Lost: out of the network, while the servers stay.
+    const left = (await home.remove(invited.name)).members?.map(({ name }) => name);
+    expect(left?.toSorted()).toEqual(["home", "robin"]);
+    await expect(phone.dial("nudge@home")).rejects.toThrow();
+  }, 200_000);
+
   it("only the root adds relays", async () => {
     const dir = await mkdtemp(join(tmpdir(), "nudge-wired-"));
     cleanup.push(() => rm(dir, { recursive: true, force: true }));

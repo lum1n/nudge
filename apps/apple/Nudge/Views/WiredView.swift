@@ -1,5 +1,8 @@
 import Nudge
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// A server's Wired: an encrypted network between the person's servers that needs no open port at
 /// home. Home holds the network; a server with a public HTTPS address, such as one on exe.dev,
@@ -12,6 +15,8 @@ struct WiredSection: View {
     /// Another owned server that holds a network this one can join, once looked up.
     @State private var root: String?
     @State private var busy = false
+    /// Whether this device is joining the network.
+    @State private var connecting = false
     @State private var problem: String?
     /// Why the server can't run Wired, when it answered that it can't.
     @State private var unsupported: String?
@@ -82,7 +87,11 @@ struct WiredSection: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It no longer reaches your servers over Wired, and can't join again with its key. A new server can then use the name.")
+            if state?.members.contains(where: { $0.name == removing && $0.device }) == true {
+                Text("It can't reach this server over Wired any more, and has to be connected again. Do this when it's lost or sold, and sign it out too.")
+            } else {
+                Text("It no longer reaches your servers over Wired, and can't join again with its key. A new server can then use the name.")
+            }
         }
         .task(id: state?.state == .starting) {
             await read()
@@ -91,6 +100,8 @@ struct WiredSection: View {
                 await read()
             }
         }
+        // The list of members shows this device joining and leaving.
+        .onChange(of: model.servers.device) { Task { await read() } }
     }
 
     /// Whether this server has a public HTTPS address, which joining needs: it serves its relay there.
@@ -163,20 +174,32 @@ struct WiredSection: View {
             )
             .foregroundStyle(.green)
             ForEach(state.members.filter { $0.name != state.name }, id: \.name) { member in
-                Label(member.anchor ? "\(member.name) (holds it)" : member.name, systemImage: "server.rack")
+                memberLabel(member)
                     .swipeActions {
-                        if state.state == .root {
+                        // This device is taken out in its own section, which also tells the device.
+                        if state.state == .root, !isThisDevice(member) {
                             Button("Remove", role: .destructive) { removing = member.name }
                         }
                     }
             }
-            if state.state == .root, state.members.count > 1 {
+            if state.state == .root, state.members.contains(where: { !$0.anchor && !$0.device }) {
                 Text("Swipe a server to remove it, as when it's gone: a new server can then take its name.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             if state.state == .root, state.relays.isEmpty {
                 Text("No server with a public address has joined yet: open one of them here and join this network.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            // A server with a public address is reached from anywhere as it is, and without a relay
+            // the device wouldn't find home from elsewhere.
+            if state.state == .root, !state.relays.isEmpty, !isPublic, model.servers.device == nil {
+                Button(connecting ? "Connecting…" : "Reach it from this device anywhere", systemImage: "link") {
+                    Task { await connectDevice() }
+                }
+                .disabled(busy)
+                Text("This device joins the network, and then talks to this server over Wired: at home, and away from it with no VPN.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -192,6 +215,28 @@ struct WiredSection: View {
             }
             Button("Turn off Wired", role: .destructive) { turningOff = true }.disabled(busy)
         }
+    }
+
+    @ViewBuilder private func memberLabel(_ member: WiredMember) -> some View {
+        if member.anchor {
+            Label("\(member.name) (holds it)", systemImage: "server.rack")
+        } else if isThisDevice(member) {
+            Label("\(member.name) (this device)", systemImage: "iphone.and.ipad")
+        } else if member.device {
+            Label("\(member.name) (a phone or computer)", systemImage: "iphone.and.ipad")
+        } else {
+            Label(member.name, systemImage: "server.rack")
+        }
+    }
+
+    private func isThisDevice(_ member: WiredMember) -> Bool {
+        model.servers.isOverWired(server) && model.servers.device?.name == member.name
+    }
+
+    private func connectDevice() async {
+        connecting = true
+        defer { connecting = false }
+        await perform { try await model.servers.connectDevice(server, name: thisDeviceName()) }
     }
 
     /// Whether this server is where the person's home is.
@@ -268,4 +313,66 @@ struct WiredSection: View {
     private func host(_ server: String) -> String {
         URL(string: server)?.host() ?? server
     }
+}
+
+/// This device in the server's Wired network: how it is connected, and disconnecting it. Shown
+/// also when the server can't be reached, when going back to its own address may be what helps.
+struct WiredDeviceSection: View {
+    @Environment(AppModel.self) private var model
+    let server: String
+    @State private var path: WiredPath?
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var asking = false
+
+    var body: some View {
+        Section("This device") {
+            VStack(alignment: .leading) {
+                Label("This device talks to this server over Wired", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Group {
+                    switch path {
+                    case .direct: Text("Connected directly")
+                    case .relay: Text("Connected through a relay, which sees only encrypted data")
+                    case nil: Text("Connects when it's needed")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            if let problem { Text(problem).foregroundStyle(.red) }
+            Button("Disconnect this device", role: .destructive) { asking = true }.disabled(busy)
+        }
+        .alert("Disconnect this device?", isPresented: $asking) {
+            Button("Disconnect", role: .destructive) { Task { await disconnect() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This device then reaches this server only at \(server): on the same network as the server, or through a VPN.")
+        }
+        .task {
+            while !Task.isCancelled {
+                path = await wiredPath()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func disconnect() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await model.servers.disconnectDevice(server)
+        } catch {
+            problem = explain(error)
+        }
+    }
+}
+
+/// What this device is called in the network: iOS gives apps only its model, such as "iPhone".
+@MainActor private func thisDeviceName() -> String {
+    #if os(iOS)
+    UIDevice.current.name
+    #else
+    Host.current().localizedName ?? "Mac"
+    #endif
 }

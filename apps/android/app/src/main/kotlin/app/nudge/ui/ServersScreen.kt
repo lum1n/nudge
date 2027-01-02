@@ -66,6 +66,7 @@ import app.nudge.AppModel
 import app.nudge.R
 import app.nudge.exeVmName
 import app.nudge.explain
+import app.nudge.isFor
 import app.nudge.hostOf
 import app.nudge.text
 import kotlinx.coroutines.launch
@@ -191,7 +192,9 @@ private fun ServerScreen(model: AppModel, server: String, address: String?, clos
         }
     }
 
-    LaunchedEffect(server) { act {} }
+    // Read again when this phone joins or leaves its network, which changes how it is reached.
+    val device by model.servers.device.collectAsStateWithLifecycle()
+    LaunchedEffect(server, device) { act {} }
     if (maps) {
         BackHandler { maps = false }
         MapsScreen(client, close = { maps = false; scope.launch { geo = runCatching { client.geo() }.getOrNull() } })
@@ -354,6 +357,8 @@ private fun ServerScreen(model: AppModel, server: String, address: String?, clos
     ) { padding ->
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp)) {
             problem?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
+            // Also when the server can't be reached, which may be why.
+            if (device?.isFor(server) == true) item(key = "device") { WiredDeviceCard(model, server) }
             val current = info ?: return@LazyColumn
             group(
                 assistantsTitle,

@@ -8,14 +8,13 @@ use std::time::{Duration, SystemTime};
 use futures_util::{SinkExt, StreamExt};
 use nudge_protocol::*;
 use serde_json::Value;
-use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use url::Url;
 
 use crate::api::{ApiError, TokenStore, endpoint};
+use crate::transport::{self, Socket};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConnectionStatus {
@@ -239,7 +238,6 @@ impl Connection {
     }
 }
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Connecting = Pin<Box<dyn Future<Output = Result<Socket, String>> + Send>>;
 
 struct Actor {
@@ -346,10 +344,11 @@ impl Actor {
         };
         let timeout = self.heartbeat;
         self.connecting = Some(Box::pin(async move {
-            let opening = tokio_tungstenite::connect_async(url);
-            let (mut socket, _) = match tokio::time::timeout(timeout, opening).await {
+            let url = Url::parse(&url).map_err(|error| error.to_string())?;
+            let opening = transport::connect(&url);
+            let mut socket = match tokio::time::timeout(timeout, opening).await {
                 Ok(Ok(opened)) => opened,
-                Ok(Err(error)) => return Err(error.to_string()),
+                Ok(Err(error)) => return Err(error),
                 Err(_) => return Err("Timed out connecting".into()),
             };
             let hello = serde_json::to_string(&hello).expect("frames serialize");

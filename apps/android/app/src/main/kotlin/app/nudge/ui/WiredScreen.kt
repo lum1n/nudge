@@ -1,5 +1,8 @@
 package app.nudge.ui
 
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -33,14 +37,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nudge.AppModel
 import app.nudge.R
 import app.nudge.explain
+import app.nudge.isFor
 import app.nudge.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nudge.ffi.NudgeException
 import nudge.ffi.Reach
+import nudge.ffi.WiredPath
 import nudge.ffi.WiredState
 import nudge.ffi.WiredStatus
+import nudge.ffi.wiredPath
 
 /**
  * A server's Wired: an encrypted network between the person's servers that needs no open port at
@@ -70,6 +77,9 @@ fun WiredCard(model: AppModel, server: String) {
     val session by model.session.collectAsStateWithLifecycle()
     // Followed, so "Use as your home's address" goes once the home's address is its Wired one.
     val memberships by model.memberships.collectAsStateWithLifecycle()
+    val device by model.servers.device.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var connecting by remember { mutableStateOf(false) }
     val starting = state?.state == WiredStatus.STARTING
     // Joining needs a public HTTPS address: the server serves its relay there.
     val isPublic = server.startsWith("https://")
@@ -100,7 +110,8 @@ fun WiredCard(model: AppModel, server: String) {
         }
     }
 
-    LaunchedEffect(server, starting) {
+    // Read again when this phone joins or leaves, which the list of members shows.
+    LaunchedEffect(server, starting, device) {
         suspend fun read() {
             try {
                 show(client.wired())
@@ -183,7 +194,8 @@ fun WiredCard(model: AppModel, server: String) {
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.servers_wired_remove_title, member)) },
             text = {
-                Text(stringResource(R.string.servers_wired_remove_body))
+                val isDevice = state?.members?.any { it.name == member && it.device } == true
+                Text(stringResource(if (isDevice) R.string.servers_wired_device_remove_body else R.string.servers_wired_remove_body))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -301,15 +313,25 @@ fun WiredCard(model: AppModel, server: String) {
                             )
                             current.members.filter { it.name != current.name }.forEach { member ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (member.anchor) stringResource(R.string.servers_wired_member_holds, member.name) else member.name, Modifier.weight(1f))
-                                    if (current.state == WiredStatus.ROOT) {
+                                    val mine = device?.isFor(server) == true && device?.name == member.name
+                                    Text(
+                                        when {
+                                            member.anchor -> stringResource(R.string.servers_wired_member_holds, member.name)
+                                            mine -> stringResource(R.string.servers_wired_device_this, member.name)
+                                            member.device -> stringResource(R.string.servers_wired_device_member, member.name)
+                                            else -> member.name
+                                        },
+                                        Modifier.weight(1f),
+                                    )
+                                    // This phone is taken out on its own card, which also tells the phone.
+                                    if (current.state == WiredStatus.ROOT && !mine) {
                                         TextButton(onClick = { removing = member.name }, enabled = !busy) {
                                             Text(stringResource(R.string.servers_remove), color = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }
                             }
-                            if (current.state == WiredStatus.ROOT && current.members.size > 1) {
+                            if (current.state == WiredStatus.ROOT && current.members.any { !it.anchor && !it.device }) {
                                 Text(
                                     stringResource(R.string.servers_wired_remove_hint),
                                     style = MaterialTheme.typography.bodySmall,
@@ -319,6 +341,38 @@ fun WiredCard(model: AppModel, server: String) {
                             if (current.state == WiredStatus.ROOT && current.relays.isEmpty()) {
                                 Text(
                                     stringResource(R.string.servers_wired_no_relays),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            // A server with a public address is reached from anywhere as it is, and
+                            // without a relay the phone wouldn't find home from elsewhere.
+                            if (current.state == WiredStatus.ROOT && current.relays.isNotEmpty() && !isPublic && device == null) {
+                                Button(
+                                    onClick = {
+                                        busy = true
+                                        connecting = true
+                                        scope.launch {
+                                            try {
+                                                model.servers.connectDevice(server, deviceName(context))
+                                                problem = null
+                                            } catch (error: CancellationException) {
+                                                throw error
+                                            } catch (error: Exception) {
+                                                problem = explain(error)
+                                            } finally {
+                                                busy = false
+                                                connecting = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(if (connecting) R.string.servers_wired_device_connecting else R.string.servers_wired_device_connect))
+                                }
+                                Text(
+                                    stringResource(R.string.servers_wired_device_connect_body),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -355,6 +409,77 @@ fun WiredCard(model: AppModel, server: String) {
         }
     }
 }
+
+/**
+ * This phone in the server's Wired network: how it is connected, and disconnecting it. Shown also
+ * when the server can't be reached, when going back to its own address may be what helps.
+ */
+@Composable
+fun WiredDeviceCard(model: AppModel, server: String) {
+    val scope = rememberCoroutineScope()
+    var path by remember { mutableStateOf<WiredPath?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(server) {
+        while (true) {
+            path = wiredPath()
+            delay(2_000)
+        }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.servers_wired_device_off_title)) },
+            text = { Text(stringResource(R.string.servers_wired_device_off_body, server)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    busy = true
+                    scope.launch {
+                        try {
+                            model.servers.disconnectDevice(server)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            problem = explain(error)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.servers_wired_device_disconnect), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.servers_cancel)) } },
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section(stringResource(R.string.servers_wired_device_title))
+        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.servers_wired_device_on), color = MaterialTheme.colorScheme.primary)
+                Text(
+                    stringResource(
+                        when (path) {
+                            WiredPath.DIRECT -> R.string.servers_wired_device_direct
+                            WiredPath.RELAY -> R.string.servers_wired_device_relay
+                            null -> R.string.servers_wired_device_idle
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(onClick = { asking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.servers_wired_device_disconnect), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+/** What the person calls this phone, or else its model. */
+private fun deviceName(context: Context): String =
+    Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
 /**
  * A name Wired accepts as it is: 1–63 lowercase letters, digits and dashes, not starting or ending

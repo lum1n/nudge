@@ -12,6 +12,8 @@ mod panel;
 mod push;
 mod server;
 mod stores;
+mod transport;
+mod wired;
 
 pub use api::{
     Api, ApiError, MemoryTokens, PageRequest, TokenStore, list_assistants, register_with_relay,
@@ -39,4 +41,8 @@ pub use server::{Reach, ServerApi, check_setup_code, check_setup_key, reach, set
 pub use stores::{
     PageLoader, PendingMessage, PendingState, RoomListStore, RoomState, RoomStore, SyncStatus,
     ViewState, slide,
+};
+pub use wired::{
+    WiredDevice, WiredPath, join_wired_network, leave_wired_network, refresh_wired,
+    set_wired_directory, wired_device, wired_path,
 };

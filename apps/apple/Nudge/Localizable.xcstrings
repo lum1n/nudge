@@ -4,6 +4,26 @@
     "" : {
 
     },
+    "%@ (a phone or computer)" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (en telefon eller datamaskin)"
+          }
+        }
+      }
+    },
+    "%@ (this device)" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (denne enheten)"
+          }
+        }
+      }
+    },
     "%@, %lld of %lld" : {
       "localizations" : {
         "nb" : {
@@ -1203,12 +1223,52 @@
         }
       }
     },
+    "Connected directly" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koblet til direkte"
+          }
+        }
+      }
+    },
+    "Connected through a relay, which sees only encrypted data" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koblet til gjennom et relé, som bare ser krypterte data"
+          }
+        }
+      }
+    },
+    "Connecting…" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kobler til …"
+          }
+        }
+      }
+    },
     "Connectors" : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Koblinger"
+          }
+        }
+      }
+    },
+    "Connects when it's needed" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kobler til når det trengs"
           }
         }
       }
@@ -1579,6 +1639,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Forkast"
+          }
+        }
+      }
+    },
+    "Disconnect" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koble fra"
+          }
+        }
+      }
+    },
+    "Disconnect this device" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koble fra denne enheten"
+          }
+        }
+      }
+    },
+    "Disconnect this device?" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koble fra denne enheten?"
           }
         }
       }
@@ -2149,6 +2239,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitasjoner"
+          }
+        }
+      }
+    },
+    "It can't reach this server over Wired any more, and has to be connected again. Do this when it's lost or sold, and sign it out too." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den når ikke lenger denne serveren over Wired, og må kobles til på nytt. Gjør dette når den er mistet eller solgt, og logg den ut også."
           }
         }
       }
@@ -3776,6 +3876,16 @@
         }
       }
     },
+    "Reach it from this device anywhere" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nå den fra denne enheten overalt"
+          }
+        }
+      }
+    },
     "Read at the next step" : {
       "localizations" : {
         "nb" : {
@@ -5186,12 +5296,52 @@
         }
       }
     },
+    "This device" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne enheten"
+          }
+        }
+      }
+    },
+    "This device joins the network, and then talks to this server over Wired: at home, and away from it with no VPN." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enheten blir med i nettverket, og snakker så med denne serveren over Wired: hjemme, og når du er borte, uten VPN."
+          }
+        }
+      }
+    },
     "This device signs out of the assistants you joined from there too. You'll need a new pairing code to sign in again." : {
       "localizations" : {
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Denne enheten logger også ut av assistentene du ble med i derfra. Du trenger en ny koblingskode for å logge inn igjen."
+          }
+        }
+      }
+    },
+    "This device talks to this server over Wired" : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne enheten snakker med denne serveren over Wired"
+          }
+        }
+      }
+    },
+    "This device then reaches this server only at %@: on the same network as the server, or through a VPN." : {
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enheten når da denne serveren bare på %@: på samme nettverk som serveren, eller gjennom en VPN."
           }
         }
       }

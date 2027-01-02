@@ -460,6 +460,10 @@ describe("the server API", () => {
           enable: async (name) => (asked.push(["enable", name]), state),
           join: async (invite, options) => (asked.push(["join", invite, options]), state),
           addRelay: async () => "wired1abc",
+          inviteDevice: async (label) => (
+            asked.push(["device", label]),
+            { invite: "wired1abc", name: "ann-s-iphone-3f2a1c", server: "box" }
+          ),
           remove: async () => state,
           disable: async () => state,
         },
@@ -486,10 +490,19 @@ describe("the server API", () => {
       body: { invite: "wired1abc", name: "box" },
     });
     expect(joined.status).toBe(200);
+    const device = { token, body: { name: "Ann's iPhone" } };
+    expect((await call("POST", "/server/wired/devices", device)).json).toEqual({
+      invite: "wired1abc",
+      name: "ann-s-iphone-3f2a1c",
+      server: "box",
+    });
+    // An invite is a credential: only owners get one.
+    expect((await call("POST", "/server/wired/devices", { body: device.body })).status).toBe(401);
     expect(asked).toEqual([
       ["enable", undefined],
       ["enable", "box"],
       ["join", "wired1abc", { name: "box" }],
+      ["device", "Ann's iPhone"],
     ]);
   });
 });

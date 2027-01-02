@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use url::Url;
 
 use crate::api::{ApiError, TokenStore, checked, endpoint, parse_server, read};
+use crate::transport::{http_client, send};
 
 /// The server's own API (ADR 11), for its owners: its assistants, the model keys set on it, who
 /// owns it and its updates. Signed in with a server token (`nudge_server_…`), which an owner gets
@@ -24,7 +25,7 @@ impl ServerApi {
         Ok(ServerApi {
             base: endpoint(&parse_server(server)?, &["v1", "server"]),
             tokens,
-            http: reqwest::Client::new(),
+            http: http_client(),
         })
     }
 
@@ -45,12 +46,13 @@ impl ServerApi {
             assertion: None,
         };
         let session: ServerSessionResponse = read(
-            self.http
-                .post(endpoint(&self.base, &["session"]))
-                .bearer_auth(player_token)
-                .json(&body)
-                .send()
-                .await,
+            send(
+                self.http
+                    .post(endpoint(&self.base, &["session"]))
+                    .bearer_auth(player_token)
+                    .json(&body),
+            )
+            .await,
         )
         .await?;
         self.tokens.set(Some(session.token.clone()));
@@ -70,11 +72,12 @@ impl ServerApi {
             assertion: Some(assertion),
         };
         let session: ServerSessionResponse = read(
-            self.http
-                .post(endpoint(&self.base, &["session"]))
-                .json(&body)
-                .send()
-                .await,
+            send(
+                self.http
+                    .post(endpoint(&self.base, &["session"]))
+                    .json(&body),
+            )
+            .await,
         )
         .await?;
         self.tokens.set(Some(session.token.clone()));
@@ -311,7 +314,17 @@ impl ServerApi {
         Ok(answer.invite)
     }
 
-    /// On the root: removes the server called `name` from the network, as when it was deleted;
+    /// On the root: lets this device of the owner's into the network, called after `name`, such as
+    /// "Ann's iPhone". The answer is what `join_wired_network` joins with, within ten minutes.
+    pub async fn invite_wired_device(&self, name: &str) -> Result<WiredDeviceResponse, ApiError> {
+        let body = WiredDeviceRequest {
+            name: name.to_owned(),
+        };
+        self.request(Method::POST, &["wired", "devices"], &[], Some(&body))
+            .await
+    }
+
+    /// On the root: removes the server or device called `name` from the network, as when it was deleted;
     /// its key is refused from then on, and a new server can take the name.
     pub async fn remove_wired_member(&self, name: &str) -> Result<WiredState, ApiError> {
         self.request(Method::DELETE, &["wired", "members", name], &[], NO_BODY)
@@ -363,7 +376,7 @@ impl ServerApi {
         query: &[(&str, &str)],
         body: Option<&impl Serialize>,
     ) -> Result<T, ApiError> {
-        read(self.build(method, path, query, body).send().await).await
+        read(send(self.build(method, path, query, body)).await).await
     }
 
     async fn empty(
@@ -373,7 +386,7 @@ impl ServerApi {
         query: &[(&str, &str)],
         body: Option<&impl Serialize>,
     ) -> Result<(), ApiError> {
-        checked(self.build(method, path, query, body).send().await)
+        checked(send(self.build(method, path, query, body)).await)
             .await
             .map(drop)
     }
@@ -406,7 +419,7 @@ const NO_BODY: Option<&()> = None;
 /// the one-time code it printed goes with every other step.
 pub async fn setup_info(server: &str) -> Result<SetupInfoResponse, ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "setup"]);
-    read(reqwest::Client::new().get(url).send().await).await
+    read(send(http_client().get(url)).await).await
 }
 
 /// Whether `code` is the setup code; a wrong one is a 401, and counts against a few tries.
@@ -415,7 +428,7 @@ pub async fn check_setup_code(server: &str, code: &str) -> Result<(), ApiError> 
     let body = SetupCodeRequest {
         code: code.to_owned(),
     };
-    checked(reqwest::Client::new().post(url).json(&body).send().await)
+    checked(send(http_client().post(url).json(&body)).await)
         .await
         .map(drop)
 }
@@ -423,7 +436,7 @@ pub async fn check_setup_code(server: &str, code: &str) -> Result<(), ApiError> 
 /// Tries a provider's key with one tiny request; a 400 has the provider's answer.
 pub async fn check_setup_key(server: &str, body: &SetupKeyRequest) -> Result<(), ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "setup", "key"]);
-    checked(reqwest::Client::new().post(url).json(body).send().await)
+    checked(send(http_client().post(url).json(body)).await)
         .await
         .map(drop)
 }
@@ -431,7 +444,7 @@ pub async fn check_setup_key(server: &str, body: &SetupKeyRequest) -> Result<(),
 /// Sets the server up; the answer has the player's token and the owner's server token.
 pub async fn set_up(server: &str, body: &SetupRequest) -> Result<SetupResponse, ApiError> {
     let url = endpoint(&parse_server(server)?, &["v1", "setup"]);
-    read(reqwest::Client::new().post(url).json(body).send().await).await
+    read(send(http_client().post(url).json(body)).await).await
 }
 
 /// Who can reach a server at its address: anyone (`Public`), only the same Wired network (`Wired`:

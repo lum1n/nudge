@@ -110,6 +110,8 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+        # Wired binds a UDP socket, which takes packets from home directly.
+        com.apple.security.network.server: true
         # Dictation in the composer.
         com.apple.security.device.audio-input: true
         # Sharing where the player is, when they turn it on.

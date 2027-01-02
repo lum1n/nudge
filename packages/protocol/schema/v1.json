@@ -10926,6 +10926,9 @@
               },
               "anchor": {
                 "type": "boolean"
+              },
+              "device": {
+                "type": "boolean"
               }
             }
           }
@@ -10992,6 +10995,38 @@
       ],
       "properties": {
         "invite": {
+          "type": "string"
+        }
+      }
+    },
+    "WiredDeviceRequest": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "WiredDeviceResponse": {
+      "type": "object",
+      "required": [
+        "invite",
+        "name",
+        "server"
+      ],
+      "properties": {
+        "invite": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "server": {
           "type": "string"
         }
       }

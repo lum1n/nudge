@@ -133,6 +133,8 @@ final class AppModel {
     var signedOutBecause: String?
     /// The servers this device owns, and the exe.dev token it makes new ones with.
     let servers = Servers()
+    /// When the app last left the screen, on the clock that runs while the device sleeps.
+    @ObservationIgnored private var inactiveSince: ContinuousClock.Instant?
     /// Speech to text for the composer, on this device.
     let speech = Speech()
     /// Where the player is, told to home while the app is open, if they turned it on.
@@ -607,22 +609,35 @@ final class AppModel {
     func setActive(_ active: Bool) {
         guard self.active != active else { return }
         self.active = active
-        for session in sessions {
-            if active {
-                session.client.connect()
-                session.client.retryNow()
-            } else {
-                session.client.disconnect()
-            }
-        }
         if active {
-            Task { await syncPlaces() }
-            // Another device may have hidden a value meanwhile.
-            for session in sessions { Task { await session.loadPrivateValues() } }
+            // Away this long, the device may have slept or changed networks, and its Wired
+            // connection goes nowhere.
+            let stale = servers.device != nil && inactiveSince.map { $0.duration(to: .now) > .seconds(20) } ?? false
+            if stale {
+                Task {
+                    await refreshWired()
+                    if self.active { resume() }
+                }
+            } else {
+                resume()
+            }
+        } else {
+            inactiveSince = .now
+            for session in sessions { session.client.disconnect() }
         }
         location.setActive(active)
         // On leaving too: a reminder set just now is watched from then on.
         Task { await geofences.sync() }
+    }
+
+    private func resume() {
+        for session in sessions {
+            session.client.connect()
+            session.client.retryNow()
+        }
+        Task { await syncPlaces() }
+        // Another device may have hidden a value meanwhile.
+        for session in sessions { Task { await session.loadPrivateValues() } }
     }
 
     /// From the push service: register it with every server once signed in.

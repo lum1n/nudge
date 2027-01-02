@@ -9,6 +9,8 @@ import Observation
 final class Servers {
     /// The addresses of the servers this device signed in to as an owner.
     private(set) var owned: [String]
+    /// This device's place in a home's Wired network, over which it then reaches that server.
+    private(set) var device: WiredDevice?
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     private static let ownedKey = "servers"
@@ -16,6 +18,36 @@ final class Servers {
 
     init() {
         owned = (defaults.stringArray(forKey: Self.ownedKey) ?? []).sorted()
+        // Before anything is sent: what is for a server this device reaches over Wired goes that way.
+        setWiredDirectory(path: Self.wiredDirectory().path)
+        device = wiredDevice()
+    }
+
+    /// Where the device's Wired key is kept, out of backups: it is this device's alone.
+    private static func wiredDirectory() -> URL {
+        var directory = URL.applicationSupportDirectory.appending(path: "Nudge/wired", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
+        return directory
+    }
+
+    /// Puts this device in the network `server` holds; it must reach the server now.
+    func connectDevice(_ server: String, name: String) async throws {
+        defer { device = wiredDevice() }
+        _ = try await client(server).connectThisDevice(server: server, name: name)
+    }
+
+    /// Takes this device out of the network again, also when the server can't be reached.
+    func disconnectDevice(_ server: String) async throws {
+        defer { device = wiredDevice() }
+        try await client(server).disconnectThisDevice()
+    }
+
+    /// Whether `server` is the one this device reaches over Wired.
+    func isOverWired(_ server: String) -> Bool {
+        device?.server == server.trimmingCharacters(in: ["/"])
     }
 
     /// The server's own API, signed in as an owner when this device has a server token for it.
@@ -34,6 +66,8 @@ final class Servers {
 
     /// Signs this device out of a server's own API, as far as it can be reached.
     func forget(_ server: String) async {
+        // While it is an owner still: the server takes the device off its list.
+        if isOverWired(server) { try? await disconnectDevice(server) }
         try? await client(server).signOut()
         tokens(server).set(token: nil)
         owned.removeAll { $0 == server }

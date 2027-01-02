@@ -105,6 +105,8 @@ private struct ServerView: View {
             if let problem {
                 Section { Text(problem).foregroundStyle(.red) }
             }
+            // Also when the server can't be reached, which may be why.
+            if model.servers.isOverWired(server) { WiredDeviceSection(server: server) }
             if let info {
                 Section("Assistants") {
                     ForEach(info.assistants, id: \.name) { assistant in
@@ -202,6 +204,8 @@ private struct ServerView: View {
         .formStyle(.grouped)
         .navigationTitle(host(server))
         .task { await act {} }
+        // This device reaches the server another way once it joins or leaves its network.
+        .onChange(of: model.servers.device) { Task { await act {} } }
         .alert(
             "\(providerName(settingKey ?? "")) key",
             isPresented: Binding(get: { settingKey != nil }, set: { if !$0 { settingKey = nil; newKey = "" } })
